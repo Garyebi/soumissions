@@ -248,7 +248,8 @@ h2.sect span{font-size:14px;font-weight:600;color:var(--muted)}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .toolbar .inp{flex:1 1 200px;min-height:42px;padding:8px 12px}
 .toolbar select.inp{flex:0 1 190px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
 .stat{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
 .stat b{display:block;font-size:22px;color:var(--navy)}
 .stat span{font-size:12px;color:var(--muted)}
@@ -264,6 +265,12 @@ h2.sect span{font-size:14px;font-weight:600;color:var(--muted)}
 .b-clarif{background:var(--warnbg);color:var(--warn)}
 .b-estim{background:#efe7fb;color:#6633a8}
 .b-envoyee{background:var(--okbg);color:var(--ok)}
+.b-gagnee{background:#dff3e5;color:#1e6b34}.b-perdue{background:#fde8e8;color:#a11d1d}.b-sans{background:#eef1f5;color:#556172}
+.outc{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.outbox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:#fff}
+.outbox .lbl{margin-top:8px}
+.stat.click{cursor:pointer;font:inherit;text-align:left;color:inherit}
+.stat.click:hover{border-color:var(--blue)}
 .b-annulee{background:#eceff3;color:#6b7684}
 .b-late{background:var(--badbg);color:var(--bad)}
 .b-soon{background:var(--warnbg);color:var(--warn)}
@@ -566,7 +573,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.10.3', VDATE='2026-11-23';
+const VERSION='v0.11', VDATE='2026-11-30';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -1076,7 +1083,7 @@ function verdictHTML(a,who){
  const tail=who==='done'&&a.level==='bloque'?'<div class="vnote">Si vous avez ces réponses, complétez la demande maintenant : elle partira plus vite. Sinon, le coordonnateur vous contactera.</div>':who==='rep'&&a.level!=='complete'?`<div class="vnote">${a.level==='bloque'?'Si vous pouvez obtenir ces réponses, la soumission partira plus vite. Vous pouvez quand même envoyer : le coordonnateur vous contactera.':'Vous pouvez envoyer : l’estimation confirmera ces points.'}</div>`:'';
  return `<div class="verdict v-${v.cls}"><div class="vt">${v.t}</div><div class="vd">${v.d}</div>${list('Essentiel',a.crit||[])}${list('À confirmer',a.other||[])}${tail}</div>`;
 }
-function verdictBadge(r){
+function verdictBadge(r){if(r.status==='envoyee'||r.status==='annulee')return '';
  const a=r.assess;if(!a)return '';
  const n=(a.crit||[]).length,m=(a.other||[]).length;
  if(a.level==='bloque')return `<span class="badge b-late">${n} essentielle${n>1?'s':''} manquante${n>1?'s':''}</span>`;
@@ -1472,6 +1479,27 @@ $('#resetDraft').addEventListener('click',e=>askConfirm(e.currentTarget,()=>{LS.
 
 /* ---------- suivi ---------- */
 function statusBadge(s){return `<span class="badge b-${s}">${esc(STATUS[s]||s)}</span>`;}
+/* Résultat de la soumission auprès du client (fermeture de la boucle) */
+const OUTC={gagnee:'Gagnée',perdue:'Perdue',sans:'Sans suite'};
+const LOSS=['Prix','Délai de livraison','Concurrent choisi','Projet annulé ou reporté','Spécifications','Autre'];
+const outRes=r=>r&&r.outcome&&OUTC[r.outcome.res]?r.outcome.res:'';
+function outcomeBadge(r){const k=outRes(r);return k?`<span class="badge b-${k}">${OUTC[k]}</span>`:'';}
+function outcomeHTML(r,who){
+ const k=outRes(r),o=r.outcome||{};
+ let h=`<div class="outbox"><b>Résultat auprès du client</b>${k?` <span class="small muted">· noté le ${fmtDate(localDay(o.at))}${o.by?' par '+esc(o.by):''}</span>`:'<div class="small muted">Le client a-t-il répondu ? À noter dès que vous le savez.</div>'}
+  <div class="outc">${Object.entries(OUTC).map(([v,l])=>`<button type="button" class="btn sm${k===v?'':' ghost'}" data-outc="${v}" data-id="${esc(r.id)}">${l}</button>`).join('')}${k?`<button type="button" class="btn ghost sm" data-outc="" data-id="${esc(r.id)}">En attente</button>`:''}</div>`;
+ if(k==='perdue')h+=`<label class="lbl">Raison principale<select class="inp" data-outr="${esc(r.id)}"><option value="">—</option>${LOSS.map(x=>`<option${o.reason===x?' selected':''}>${x}</option>`).join('')}</select></label>`;
+ if(k)h+=`<label class="lbl">Note (facultatif)<input class="inp" data-outn="${esc(r.id)}" value="${esc(o.note||'')}" placeholder="${k==='perdue'?'Ex. : écart de prix, concurrent…':'Ex. : n° de commande, détail'}"></label>`;
+ return h+'</div>';
+}
+function setOutcome(id,patch){
+ const r=Store.list().find(x=>x.id===id);if(!r)return;
+ let o=Object.assign({},r.outcome||{},patch);
+ if('res' in patch){if(!patch.res)o=null;else{o.at=new Date().toISOString();o.by=(SB.me&&SB.me.nom)||myName()||'';if(patch.res!=='perdue')delete o.reason;}}
+ const h=(r.history||[]).slice();
+ if('res' in patch)h.push({status:r.status,at:new Date().toISOString(),note:patch.res?'résultat : '+OUTC[patch.res].toLowerCase():'résultat retiré'});
+ Store.update(id,{outcome:o,history:h});
+}
 function dueBadge(r){
  if(r.status==='envoyee'||r.status==='annulee'||!r.dateRequired)return '';
  const d=daysBetween(today(),r.dateRequired);
@@ -1492,12 +1520,14 @@ function renderSuivi(){
  const actives=all.filter(r=>r.status!=='envoyee'&&r.status!=='annulee');
  const late=actives.filter(r=>r.dateRequired&&daysBetween(today(),r.dateRequired)<0);
  const week=all.filter(r=>daysBetween(localDay(r.createdAt),today())<7);
- $('#suiviStats').innerHTML=`<div class="stat"><b>${actives.length}</b><span>Actives</span></div><div class="stat"><b style="color:${late.length?'var(--bad)':'var(--navy)'}">${late.length}</b><span>En retard</span></div><div class="stat"><b>${week.length}</b><span>Reçues (7 jours)</span></div>`;
+ const sent30=all.filter(r=>r.status==='envoyee'&&r.sentAt&&daysBetween(localDay(r.sentAt),today())<30);
+ $('#suiviStats').innerHTML=`<button type="button" class="stat click" data-sf="actives"><b>${actives.length}</b><span>Actives</span></button><div class="stat"><b style="color:${late.length?'var(--bad)':'var(--navy)'}">${late.length}</b><span>En retard</span></div><div class="stat"><b>${week.length}</b><span>Reçues (7 jours)</span></div><button type="button" class="stat click" data-sf="envoyee"><b style="color:var(--ok)">${sent30.length}</b><span>Envoyées (30 jours)</span></button>`;
  if(!all.length){$('#list').innerHTML='<div class="empty">Aucune demande pour l’instant.'+(SB.on()?'':'<br><br><button class="btn ghost sm" type="button" data-demo="load">Charger des données de démonstration</button>')+'</div>';return;}
- $('#list').innerHTML=L.length?L.map(r=>`<button type="button" class="row" data-open="${esc(r.id)}"><div class="r1"><b>${esc(r.id)}</b>${statusBadge(r.status)}${dueBadge(r)}${verdictBadge(r)}${r.clarifications?`<span class="badge b-clarif">${r.clarifications} précision${r.clarifications>1?'s':''}</span>`:''}${r.dictated?'<span class="badge aitag" style="margin:0">dictée</span>':''}${r.demo?'<span class="badge b-demo">démo</span>':''}</div><div class="r2">${esc(r.client)} · ${esc(r.productLabel)}</div><div class="r3">${esc(r.rep&&r.rep.name)} · reçue le ${fmtDate(localDay(r.createdAt))} · requise le ${fmtDate(r.dateRequired)}${r.quoteNo?' · n° '+esc(r.quoteNo):''}</div></button>`).join('')
+ $('#list').innerHTML=L.length?L.map(r=>`<button type="button" class="row" data-open="${esc(r.id)}"><div class="r1"><b>${esc(r.id)}</b>${statusBadge(r.status)}${outcomeBadge(r)}${dueBadge(r)}${verdictBadge(r)}${r.clarifications?`<span class="badge b-clarif">${r.clarifications} précision${r.clarifications>1?'s':''}</span>`:''}${r.dictated?'<span class="badge aitag" style="margin:0">dictée</span>':''}${r.demo?'<span class="badge b-demo">démo</span>':''}</div><div class="r2">${esc(r.client)} · ${esc(r.productLabel)}</div><div class="r3">${esc(r.rep&&r.rep.name)} · reçue le ${fmtDate(localDay(r.createdAt))} · requise le ${fmtDate(r.dateRequired)}${r.quoteNo?' · n° '+esc(r.quoteNo):''}</div></button>`).join('')
   :'<div class="empty">Aucune demande ne correspond aux filtres.</div>';
 }
 $('#sq').addEventListener('input',renderSuivi);
+$('#suiviStats').addEventListener('click',e=>{const b=e.target.closest('[data-sf]');if(!b)return;$('#sfStatus').value=b.dataset.sf;renderSuivi();});
 $('#sfStatus').addEventListener('change',renderSuivi);
 $('#sfProd').addEventListener('change',renderSuivi);
 $('#list').addEventListener('click',e=>{const r=e.target.closest('[data-open]');if(r)openDetail(r.dataset.open);});
@@ -1511,10 +1541,11 @@ function openDetail(id){
   <div class="printonly phead"><img src="${esc(($('.logo')||{}).src||'')}" alt="EBI Electric"><div class="pt"><b>Fiche d’estimation — ${esc(r.id)}</b><span>${esc(r.client)} · ${esc(r.productLabel)} · ${esc(r.rep&&r.rep.name||'')}</span><span>Soumission requise pour le ${fmtDate(r.dateRequired)} · reçue le ${fmtDate(localDay(r.createdAt))}</span></div><span class="pv">${VERSION}</span></div>
   <h4 style="margin-top:0">Peut-on faire la soumission ?</h4>
   ${r.assess?verdictHTML(r.assess,'coord'):''}
-  <div class="decide noprint">
-   <button class="btn sm" type="button" id="dOk">✓ Je peux soumissionner</button>
+  ${r.status==='envoyee'?`<div class="noprint">${outcomeHTML(r,'coord')}</div>`:r.status==='annulee'?'':`<div class="decide noprint">
+   ${r.status==='estim'?'':'<button class="btn sm" type="button" id="dOk">✓ Je peux soumissionner</button>'}
    <button class="btn ghost sm" type="button" id="dAsk">Demander les infos manquantes au représentant</button>
-  </div>
+   <button class="btn${r.status==='estim'?'':' ghost'} sm" type="button" id="dSentBtn">✓ Soumission envoyée</button>
+  </div>`}
   ${ficheHTML(r)}
   <h4 class="noprint">Suivi</h4>
   <div class="grid2 noprint">
@@ -1547,9 +1578,12 @@ function openDetail(id){
   upd(patch);$('#dClar').textContent=n;if(d>0)openDetail(id);};
  $('#dPlus').onclick=()=>setClar(1);
  $('#dMinus').onclick=()=>setClar(-1);
- $('#dOk').onclick=()=>{const c=cur();const s=c.status==='recue'||c.status==='clarif'?'estim':c.status;
+ const sb=$('#dSentBtn');if(sb)sb.onclick=()=>{const c=cur();
+  upd({status:'envoyee',sentAt:new Date().toISOString(),history:(c.history||[]).concat([{status:'envoyee',at:new Date().toISOString(),note:''}])});openDetail(id);
+  if(!c.quoteNo){const q=$('#dQuote');if(q){q.focus();q.scrollIntoView({block:'center'});}toast('Envoyée. Entrez le n° de soumission.');}else toast('Noté : soumission envoyée.');};
+ if($('#dOk'))$('#dOk').onclick=()=>{const c=cur();const s=c.status==='recue'||c.status==='clarif'?'estim':c.status;
   upd({status:s,history:(c.history||[]).concat([{status:s,at:new Date().toISOString(),note:'infos suffisantes pour soumissionner'}])});openDetail(id);toast('Noté : la soumission peut être faite.');};
- $('#dAsk').onclick=()=>{const c=cur();const a=c.assess||{crit:[],other:[]};
+ if($('#dAsk'))$('#dAsk').onclick=()=>{const c=cur();const a=c.assess||{crit:[],other:[]};
   const lines=[`Bonjour ${(c.rep&&c.rep.name||'').split(' ')[0]},`,'',`Pour compléter la soumission ${c.id} (${c.client} — ${c.productLabel}), il me manque :`,''];
   (a.crit||[]).forEach(x=>lines.push('- '+x+' (essentiel)'));(a.other||[]).forEach(x=>lines.push('- '+x));
   if(!(a.crit||[]).length&&!(a.other||[]).length)lines.push('- ');
@@ -1558,6 +1592,8 @@ function openDetail(id){
   const items=(a.crit||[]).map(x=>x+' (essentiel)').concat(a.other||[]);
   upd({status:'clarif',clarifications:n,ask:{at:new Date().toISOString(),items,answeredAt:null},history:(c.history||[]).concat([{status:'clarif',at:new Date().toISOString(),note:`demande de précision n° ${n}`}])});
   mailto(c.rep&&c.rep.email,`${c.id} — ${c.client} : infos manquantes`,lines.join('\n'));openDetail(id);};
+ $('#panel').onclick=e=>{const b=e.target.closest('[data-outc]');if(b){setOutcome(id,{res:b.dataset.outc});renderSuivi();openDetail(id);}};
+ $('#panel').onchange=e=>{const t=e.target;if(t.dataset.outr!=null){setOutcome(id,{reason:t.value});renderSuivi();}else if(t.dataset.outn!=null){setOutcome(id,{note:t.value.trim()});}};
  $('#dPdf').onclick=e=>{const b=e.currentTarget;b.disabled=true;deliverPdf(cur()).finally(()=>{b.disabled=false;});};
  $('#dDel').onclick=e=>askConfirm(e.currentTarget,()=>{Store.remove(id);closeModal();renderSuivi();},'Confirmer la suppression');
 }
@@ -1847,6 +1883,7 @@ function renderKPI(){
  const retroList=act.map(retroH).filter(x=>x!=null),retro=median(retroList);
  const judged=act.filter(r=>r.assess&&r.assess.level!=='docs');
  const ready=pct(judged.filter(r=>r.assess.level!=='bloque').length,judged.length);
+ const won=act.filter(r=>outRes(r)==='gagnee').length,lost=act.filter(r=>outRes(r)==='perdue').length,nof=act.filter(r=>outRes(r)==='sans').length,wait=act.filter(r=>r.status==='envoyee'&&!outRes(r)).length,winP=pct(won,won+lost);
  const lvl=(v,g,o,inv)=>v==null?'na':(inv?(v<=g?'ok':v<=o?'warn':'bad'):(v>=g?'ok':v>=o?'warn':'bad'));
  const tile=(cls,v,t,s)=>`<div class="kpi ${cls}"><div class="v">${v}</div><div class="t">${t}</div><div class="s">${s}</div></div>`;
  let trend='';
@@ -1858,6 +1895,7 @@ function renderKPI(){
   tile(lvl(adqP,80,60),judgedA.length?`${adq.length} / ${judgedA.length}`:'—','Adéquates du premier coup',adqP==null?'Aucune demande':`${adqP} % · sans info essentielle manquante ni demande de précision`)+
   tile(lvl(retro,24,48,true),fmtH(retro),'Rétroaction au représentant','Médiane : réception → décision du coordonnateur')+
   tile(lvl(ontime,90,75),ontime==null?'—':ontime+' %','Soumissions envoyées à temps',`${sent.length} envoyée${sent.length>1?'s':''}${delay==null?'':' · délai moyen '+delay.toFixed(1)+' j'}`)+
+  tile('na',winP==null?'—':winP+' %','Soumissions gagnées',(won+lost+nof+wait)?`${won} gagnée${won>1?'s':''} · ${lost} perdue${lost>1?'s':''}${nof?' · '+nof+' sans suite':''}${wait?' · '+wait+' en attente':''}`:'Résultat noté quand le client répond')+
  '</div>';
  const W=Math.max(300,Math.min(940,(($('#kpiBody').clientWidth||640)-34))),H=230,pl=30,pr=6,pt=22,pb=30;
  const maxV=Math.max(4,...byM.map(x=>Math.max(x.n,x.p)));
@@ -1877,8 +1915,8 @@ function renderKPI(){
  svg+='</svg>';
  h+=`<div class="card sec"><div class="sech"><h3>Demandes par mois</h3><span class="small muted">${inP.length} demande${inP.length>1?'s':''} sur ${n} mois${trend}</span></div>${svg}<div class="legend"><span><i style="background:#164482"></i>Demandes par l’outil</span><span><i style="background:#dfe6ef"></i>Soumissions Panneaux dans Phoenix</span><span>% = taux d’utilisation</span></div></div>`;
  const hist=months.slice().reverse().map(m=>{const L=act.filter(r=>localDay(r.createdAt).slice(0,7)===m);const J=L.filter(r=>firstOf(r));const ok=J.filter(isAdq).length;
-  return {m,n:L.length,ok,p:pct(ok,J.length),c:L.filter(r=>r.completions).length,rt:median(L.map(retroH).filter(x=>x!=null)),ph:+phx[m]||0};});
- h+=`<div class="card sec"><h3 style="margin-bottom:8px">Historique par mois</h3><div class="tblwrap"><table class="t"><thead><tr><th>Mois</th><th class="n">Reçues</th><th class="n">Adéquates 1er coup</th><th class="n">Complétées après rétroaction</th><th class="n">Rétroaction</th><th class="n">Soumissions Phoenix</th></tr></thead><tbody>${hist.map(x=>`<tr><td>${fmtMonth(x.m)}</td><td class="n">${x.n}</td><td class="n">${x.n?`${x.ok} <span class="muted small">(${x.p==null?'—':x.p+' %'})</span>`:'—'}</td><td class="n">${x.n?x.c:'—'}</td><td class="n">${fmtH(x.rt)}</td><td class="n">${x.ph||'—'}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:8px 0 0">Chaque demande est gardée avec ses dates : l’historique se recalcule pour n’importe quelle période.</p></div>`;
+  return {m,n:L.length,ok,p:pct(ok,J.length),w:L.filter(r=>outRes(r)==='gagnee').length,c:L.filter(r=>r.completions).length,rt:median(L.map(retroH).filter(x=>x!=null)),ph:+phx[m]||0};});
+ h+=`<div class="card sec"><h3 style="margin-bottom:8px">Historique par mois</h3><div class="tblwrap"><table class="t"><thead><tr><th>Mois</th><th class="n">Reçues</th><th class="n">Adéquates 1er coup</th><th class="n">Complétées après rétroaction</th><th class="n">Rétroaction</th><th class="n">Gagnées</th><th class="n">Soumissions Phoenix</th></tr></thead><tbody>${hist.map(x=>`<tr><td>${fmtMonth(x.m)}</td><td class="n">${x.n}</td><td class="n">${x.n?`${x.ok} <span class="muted small">(${x.p==null?'—':x.p+' %'})</span>`:'—'}</td><td class="n">${x.n?x.c:'—'}</td><td class="n">${fmtH(x.rt)}</td><td class="n">${x.n?x.w:'—'}</td><td class="n">${x.ph||'—'}</td></tr>`).join('')}</tbody></table></div><p class="small muted" style="margin:8px 0 0">Chaque demande est gardée avec ses dates : l’historique se recalcule pour n’importe quelle période.</p></div>`;
  const reps={};inP.forEach(r=>{const k=(r.rep&&r.rep.name)||'—';(reps[k]=reps[k]||[]).push(r);});
  const repRows=Object.entries(reps).map(([k,L])=>{const pr=L.filter(r=>r.status!=='recue'&&r.status!=='annulee');const t=L.map(r=>r.entrySec).filter(x=>x!=null&&x<3600);const J=L.filter(r=>firstOf(r)&&r.status!=='annulee');return {k,n:L.length,f:pct(J.filter(isAdq).length,J.length),t:median(t),last:localDay(L.map(r=>r.createdAt).sort().pop())};}).sort((a,b)=>b.n-a.n);
  h+=`<div class="card sec"><h3 style="margin-bottom:8px">Par représentant</h3>${repRows.length?`<div class="tblwrap"><table class="t"><thead><tr><th>Représentant</th><th class="n">Demandes</th><th class="n">Adéquates 1er coup</th><th class="n">Saisie</th><th class="n">Dernière</th></tr></thead><tbody>${repRows.map(x=>`<tr><td>${esc(x.k)}</td><td class="n">${x.n}</td><td class="n">${x.f==null?'—':x.f+' %'}</td><td class="n">${fmtDur(x.t)}</td><td class="n">${fmtDate(x.last)} <span class="muted small">(${daysBetween(x.last,today())} j)</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Aucune demande sur la période.</p>'}</div>`;
@@ -1976,10 +2014,10 @@ function mineCard(r){
  let fb='';
  if(r.status==='clarif'&&r.ask&&!r.ask.answeredAt)fb=`<div class="verdict v-bad"><div class="vt">Le coordonnateur attend des précisions</div><div class="vd">Demandé le ${fmtDate(localDay(r.ask.at))}.</div>${list(r.ask.items)}</div>`;
  else if(r.status==='estim')fb='<div class="verdict v-ok"><div class="vt">Le coordonnateur peut soumissionner</div><div class="vd">Votre demande est en estimation.</div></div>';
- else if(r.status==='envoyee')fb=`<div class="verdict v-ok"><div class="vt">Soumission envoyée au client</div><div class="vd">${r.sentAt?'Le '+fmtDate(localDay(r.sentAt))+'.':''}</div></div>`;
+ else if(r.status==='envoyee')fb=`<div class="verdict v-ok"><div class="vt">Soumission envoyée au client</div><div class="vd">${r.sentAt?'Le '+fmtDate(localDay(r.sentAt))+'.':''}${r.quoteNo?' N° '+esc(r.quoteNo)+'.':''}</div></div>`+outcomeHTML(r,'rep');
  else if(r.status==='annulee')fb='';
  else fb=verdictHTML(a,'coord');
- return `<div class="mcard"><div class="r1"><b>${esc(r.id)}</b>${statusBadge(r.status)}${verdictBadge(r)}${r.completions?`<span class="badge">complétée ${r.completions} fois</span>`:''}</div>
+ return `<div class="mcard"><div class="r1"><b>${esc(r.id)}</b>${statusBadge(r.status)}${outcomeBadge(r)}${verdictBadge(r)}${r.completions?`<span class="badge">complétée ${r.completions} fois</span>`:''}</div>
  <div class="r2">${esc(r.client)} · ${esc(r.productLabel)}</div>
  <div class="r3">Envoyée le ${fmtDate(localDay(r.createdAt))}${r.dateRequired?' · requise le '+fmtDate(r.dateRequired):''}</div>
  ${fb?`<div style="margin-top:8px">${fb}</div>`:''}${need&&r.answers?`<button class="btn sm" type="button" data-edit="${esc(r.id)}">Compléter cette demande</button>`:''}</div>`;
@@ -2011,7 +2049,8 @@ function startEdit(id){
  loadPanels(r);
  doneRec=null;stepIdx=0;saveDraft();setTab('form');toast(`Vous complétez ${r.id}.`);
 }
-$('#mineList').addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)startEdit(b.dataset.edit);});
+$('#mineList').addEventListener('click',e=>{const o=e.target.closest('[data-outc]');if(o){setOutcome(o.dataset.id,{res:o.dataset.outc});renderMine();toast(o.dataset.outc?'Résultat noté : '+OUTC[o.dataset.outc].toLowerCase()+'.':'Résultat retiré.');return;}const b=e.target.closest('[data-edit]');if(b)startEdit(b.dataset.edit);});
+$('#mineList').addEventListener('change',e=>{const t=e.target;if(t.dataset.outr!=null){setOutcome(t.dataset.outr,{reason:t.value});renderMine();}else if(t.dataset.outn!=null)setOutcome(t.dataset.outn,{note:t.value.trim()});});
 
 /* ---------- dictée et photo : Claude remplit le formulaire ---------- */
 const AI={sample:null,img:null,busy:false,ctl:null,msg:'',cls:''};
