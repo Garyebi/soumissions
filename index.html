@@ -573,7 +573,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.11.2', VDATE='2026-12-01';
+const VERSION='v0.11.3', VDATE='2026-12-01';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -931,7 +931,7 @@ let A=draft&&draft.a?draft.a:blankAnswers();
 let stepIdx=draft&&draft.step?draft.step:0;
 let doneRec=null, activeTab='form';
 if(!Array.isArray(A.starters))A.starters=[];
-function saveDraft(){LS.set(K_DRAFT,{a:A,step:stepIdx});}
+function saveDraft(){try{updateMineDot();}catch(e){}LS.set(K_DRAFT,{a:A,step:stepIdx});}
 function steps(){
  const s=[STEP_REQ];
  if(A.product&&!A.tech_in_docs)s.push({id:'tech',title:'Détails techniques',fields:PRODUCTS[A.product].tech});
@@ -2024,7 +2024,7 @@ function mineCard(r){
 }
 function renderMine(){
  const L=myRecs();
- if(L===null){$('#mineLead').textContent='Choisissez votre nom dans « Nouvelle demande » pour voir vos demandes.';$('#mineList').innerHTML='';return;}
+ if(L===null){$('#mineLead').textContent='Choisissez votre nom dans « Nouvelle demande » pour voir vos demandes.';$('#mineList').innerHTML='';updateMineDot();return;}
  const n=L.filter(needsAction).length;
  $('#mineLead').textContent=`${myName()} · ${L.length} demande${L.length>1?'s':''}${n?` · ${n} à compléter`:''}. Le coordonnateur voit vos ajouts dès que vous renvoyez une demande.`;
  $('#mineList').innerHTML=L.length?L.map(mineCard).join(''):'<div class="empty">Aucune demande envoyée pour l’instant.</div>';
@@ -2373,7 +2373,7 @@ async function initCloud(){
 }
 
 /* ---------- onglets ---------- */
-function setTab(t){
+function setTab(t){try{updateMineDot();}catch(e){}
  activeTab=t;
  $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
