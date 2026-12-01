@@ -118,6 +118,8 @@ details.more .field{border:0;border-top:1px solid #edf1f6;border-radius:0;paddin
 /* démarreurs */
 .fblock.ph .fbt{background:var(--blue);color:#fff;padding:6px 10px;border-radius:6px}
 #pnSect{scroll-margin-top:84px}
+.repsel{margin-top:10px;max-width:420px}
+.repsel.on{border-color:var(--blue);background:#eaf1fb;font-weight:600}
 .pnbar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .pntab{display:flex;align-items:center;gap:7px;border:2px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;min-height:40px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer}
 .pntab.on{border-color:var(--blue);background:#eaf1fb;color:var(--blue)}
@@ -226,6 +228,9 @@ h2.sect span{font-size:14px;font-weight:600;color:var(--muted)}
 .sbl-card label{display:block;font-weight:600;margin:14px 0 6px}
 .sbl-card .inp{font-size:16px}
 .sbl-err{color:#b3261e;font-weight:600;min-height:20px;margin:12px 0 4px}
+.pwform{border-top:1px solid var(--line);margin-top:12px;padding-top:4px;max-width:420px}
+.pwform .inp{font-size:16px}
+.pwbanner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#fff8d6;border:1px solid #f1d200;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-weight:600}
 .sbme{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .ess{display:inline-block;font-size:11px;font-weight:700;color:var(--blue);background:var(--sky);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:1px;text-transform:none;letter-spacing:0}
 .verdict{border-radius:10px;padding:12px 14px;margin-bottom:12px;border-left:5px solid}
@@ -573,11 +578,21 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.11.3', VDATE='2026-12-01';
+const VERSION='v0.12.1', VDATE='2026-12-01';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
-const REPS=[{name:'Jean-François Poulin',email:'jfpoulin@ebielectric.com'},{name:'Kaven Roy',email:'kroy@ebielectric.com'},{name:'Antoine Giguère-Lacasse',email:'antoine.giguere@ebielectric.com'},{name:'Carl Busque',email:'cbusque@ebielectric.com'},{name:'Alex Thiboutot',email:'alex.thiboutot@ebielectric.com'}];
+const REPS=[
+ {name:'Jean-François Poulin',email:'jfpoulin@ebielectric.com',main:true},
+ {name:'Kaven Roy',email:'kroy@ebielectric.com',main:true},
+ // autres demandeurs : liste déroulante
+ {name:'Alex Thiboutot',email:'alex.thiboutot@ebielectric.com'},
+ {name:'Antoine Giguère-Lacasse',email:'antoine.giguere@ebielectric.com'},
+ {name:'Carl Busque',email:'cbusque@ebielectric.com'},
+ {name:'Martin Touzel',email:'martin.touzel@ebielectric.com'},
+ {name:'Matthew Dionne',email:'mdionne@ebielectric.com'},
+ {name:'Vincent Filteau',email:'vfilteau@ebielectric.com'}
+];
 
 /* Coordonnateur qui reçoit les demandes (courriel à compléter par les T.I.) */
 const COORD={name:'Dave Quirion',email:'dquirion@ebielectric.com'};
@@ -644,10 +659,18 @@ const SB={
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw Object.assign(new Error(j.error_description||j.msg||j.message||('HTTP '+r.status)),{status:r.status,code:j.error_code||j.error||''});
   this.save({at:j.access_token,rt:j.refresh_token,exp:j.expires_at||(Math.floor(Date.now()/1000)+(j.expires_in||3600)),
-   email:String((j.user&&j.user.email)||body.email||(this.s&&this.s.email)||'').toLowerCase()});
+   email:String((j.user&&j.user.email)||body.email||(this.s&&this.s.email)||'').toLowerCase(),
+   pwc:j.user&&j.user.user_metadata?!!j.user.user_metadata.pw_changed:!!(this.s&&this.s.pwc)});
   return this.s;
  },
  login(email,pw){return this.auth('password',{email:email.trim().toLowerCase(),password:pw});},
+ async setPassword(pw){
+  const t=await this.token();
+  const r=await fetch(`${SUPA.url}/auth/v1/user`,{method:'PUT',headers:{apikey:SUPA.key,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({password:pw,data:{pw_changed:true}})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.msg||j.message||j.error_description||('HTTP '+r.status)),{status:r.status,code:j.error_code||j.code||''});
+  this.s.pwc=true;this.save(this.s);return true;
+ },
  async token(){
   if(!this.s)throw Object.assign(new Error('non connecté'),{status:401});
   if(this.s.exp-60<Date.now()/1000){
@@ -727,11 +750,46 @@ function showLogin(msg){
  $('#sbErr').textContent=msg||'';$('#sbEmail').value=(SB.s&&SB.s.email)||LS.get('ebi_ds_sb_email','')||'';
  o.hidden=false;setCloud('local');
 }
-function renderNotesMe(){
+function renderNotesMe(open){
  if(!SB.on())return;const v=$('#v-notes');if(!v)return;let d=$('#sbMe');
- if(!d){d=document.createElement('div');d.id='sbMe';d.className='card sbme';v.insertBefore(d,v.children[1]||null);}
- d.innerHTML=SB.s?`<span>Connecté : <b>${esc(SB.me&&SB.me.nom||SB.s.email)}</b> <span class="muted small">${esc(SB.s.email)}</span></span><button class="btn ghost sm" type="button" id="sbOut">Se déconnecter</button>`:'<span class="muted">Non connecté.</span>';
- const b=$('#sbOut');if(b)b.onclick=e=>askConfirm(e.currentTarget,()=>{SB.logout();LS.del(K_REP);const st=$('[data-tab=suivi]');if(st)st.hidden=false;setTab('form');renderNotesMe();showLogin('');},'Toucher encore pour se déconnecter');
+ if(!d){d=document.createElement('div');d.id='sbMe';d.className='card';v.insertBefore(d,v.children[1]||null);}
+ if(!SB.s){d.innerHTML='<span class="muted">Non connecté.</span>';pwBanner();return;}
+ d.innerHTML=`<div class="sbme"><span>Connecté : <b>${esc(SB.me&&SB.me.nom||SB.s.email)}</b> <span class="muted small">${esc(SB.s.email)}</span></span>
+  <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="sbPwBtn">Changer mon mot de passe</button><button class="btn ghost sm" type="button" id="sbOut">Se déconnecter</button></span></div>
+  <form id="sbPwForm" class="pwform" ${open?'':'hidden'} novalidate>
+   ${SB.s.pwc?'':'<p class="small" style="margin:10px 0 0"><b>Choisissez votre propre mot de passe.</b> Le mot de passe reçu au départ est le même pour tout le monde : le vôtre protège vos demandes et votre nom dans l’historique.</p>'}
+   <label class="lbl" for="pw1">Nouveau mot de passe <span class="muted small">(8 caractères ou plus)</span></label>
+   <input class="inp" id="pw1" type="password" autocomplete="new-password" minlength="8">
+   <label class="lbl" for="pw2">Confirmer le mot de passe</label>
+   <input class="inp" id="pw2" type="password" autocomplete="new-password">
+   <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="pwShow"> Afficher</label>
+   <div class="sbl-err" id="pwErr" role="alert"></div>
+   <div style="display:flex;gap:8px"><button class="btn sm" type="submit" id="pwGo">Enregistrer le mot de passe</button><button class="btn ghost sm" type="button" id="pwCancel">Annuler</button></div>
+  </form>`;
+ const f=$('#sbPwForm');
+ $('#sbPwBtn').onclick=()=>{f.hidden=!f.hidden;if(!f.hidden)$('#pw1').focus();};
+ $('#pwCancel').onclick=()=>{f.hidden=true;$('#pw1').value=$('#pw2').value='';$('#pwErr').textContent='';};
+ $('#pwShow').onchange=e=>{['pw1','pw2'].forEach(i=>$('#'+i).type=e.target.checked?'text':'password');};
+ f.onsubmit=async e=>{
+  e.preventDefault();const a=$('#pw1').value,b=$('#pw2').value,err=$('#pwErr'),go=$('#pwGo');
+  if(a.length<8){err.textContent='Au moins 8 caractères, s’il vous plaît.';return;}
+  if(a!==b){err.textContent='Les deux mots de passe ne sont pas identiques.';return;}
+  go.disabled=true;go.textContent='Enregistrement…';err.textContent='';
+  try{await SB.setPassword(a);toast('Mot de passe changé. Utilisez-le à votre prochaine connexion.');renderNotesMe(false);pwBanner();}
+  catch(x){err.textContent=x.code==='same_password'?'C’est déjà votre mot de passe actuel.':x.code==='weak_password'?'Mot de passe trop faible : allongez-le ou ajoutez des chiffres.':x.status===401||x.status===403?'Votre session a expiré : reconnectez-vous, puis réessayez.':'Le changement n’a pas fonctionné ('+(x.status||'réseau')+'). Réessayez.';}
+  finally{if($('#pwGo')){go.disabled=false;go.textContent='Enregistrer le mot de passe';}}
+ };
+ const o=$('#sbOut');o.onclick=e=>askConfirm(e.currentTarget,()=>{SB.logout();LS.del(K_REP);const st=$('[data-tab=suivi]');if(st)st.hidden=false;setTab('form');renderNotesMe();showLogin('');},'Toucher encore pour se déconnecter');
+ pwBanner();
+}
+// Rappel discret tant que la personne n'a pas choisi son propre mot de passe
+function pwBanner(){
+ let b=$('#pwBanner');const need=SB.on()&&SB.s&&!SB.s.pwc&&SB.me;
+ if(!need){if(b)b.remove();return;}
+ if(!b){b=document.createElement('div');b.id='pwBanner';b.className='pwbanner';
+  b.innerHTML='<span>Choisissez votre propre mot de passe pour protéger vos demandes.</span><button type="button" class="btn sm">Choisir maintenant</button>';
+  b.querySelector('button').onclick=()=>{setTab('notes');renderNotesMe(true);const f=$('#sbPwForm');if(f)f.scrollIntoView({block:'center'});setTimeout(()=>{const i=$('#pw1');if(i)i.focus();},50);};
+  const m=document.querySelector('main');m.insertBefore(b,m.firstChild);}
 }
 const Store={
  local(){return LS.get(K_SUB,[]);},
@@ -903,7 +961,7 @@ const PRODUCTS={
 };
 
 const STEP_REQ={id:'req',title:'La demande',fields:[
- {id:'rep_name',type:'rep',label:'Représentant'},
+ {id:'rep_name',type:'rep',label:'Demandeur'},
  {id:'prev',type:'prev'},
  {id:'product',type:'product',label:'Produit'},
  {id:'client',type:'text',label:'Client'},
@@ -1143,7 +1201,10 @@ function repHTML(f){
  const known=LS.get(K_REP,null);
  if(A.rep_name&&known&&known.name===A.rep_name&&!A._editRep)
   return `<div class="who" data-f="root|rep_name"><span class="grow">Demande de <b>${esc(A.rep_name)}</b></span><button type="button" class="lnk" data-act="edit-rep">Changer</button></div>`;
- return `<div class="field" data-f="root|rep_name"><span class="flabel">${esc(f.label)}</span><div class="pills">${REPS.map(r=>`<label class="pill big${A.rep_name===r.name?' on':''}"><input type="radio" name="rep" value="${esc(r.name)}" data-k="rep_name" data-s="root" ${A.rep_name===r.name?'checked':''}><span>${esc(r.name)}</span></label>`).join('')}</div><div class="err"></div></div>`;
+ const main=REPS.filter(r=>r.main),others=REPS.filter(r=>!r.main).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+ const inOther=others.some(r=>r.name===A.rep_name);
+ return `<div class="field" data-f="root|rep_name"><span class="flabel">${esc(f.label)}</span><div class="pills">${main.map(r=>`<label class="pill big${A.rep_name===r.name?' on':''}"><input type="radio" name="rep" value="${esc(r.name)}" data-k="rep_name" data-s="root" ${A.rep_name===r.name?'checked':''}><span>${esc(r.name)}</span></label>`).join('')}</div>
+  ${others.length?`<select class="inp repsel${inOther?' on':''}" data-k="rep_name" data-s="root" aria-label="Autre demandeur"><option value="">Autre demandeur…</option>${others.map(r=>`<option value="${esc(r.name)}"${A.rep_name===r.name?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`:''}<div class="err"></div></div>`;
 }
 function prevHTML(){
  if(!A.rep_name)return '';
@@ -1464,6 +1525,7 @@ form.addEventListener('change',e=>{
  if(t.dataset.s==='root'&&A._ai)A._ai=A._ai.filter(x=>x!==k);
  const sc=scopeOf(t.dataset.s);if(!sc)return;
  if(t.type==='radio'){sc[k]=t.value;undef(sc,k);if(k==='rep_name'){A._editRep=false;LS.set(K_REP,{name:t.value});}}
+ else if(t.tagName==='SELECT'&&k==='rep_name'){if(!t.value)return;sc[k]=t.value;undef(sc,k);A._editRep=false;LS.set(K_REP,{name:t.value});}
  else if(t.type==='checkbox'&&t.dataset.toggle){sc[k]=t.checked;}
  else if(t.type==='checkbox'){const set=new Set(sc[k]||[]);t.checked?set.add(t.value):set.delete(t.value);sc[k]=Array.from(set);}
  else if(t.type==='file'){const add=Array.from(t.files).map(f=>({name:f.name,size:f.size}));sc[k]=(sc[k]||[]).concat(add).slice(0,5);}
@@ -1602,7 +1664,7 @@ function receivedOnly(secs){
   starters:(s.starters||[]).map(t=>({title:t.title,rows:t.rows.filter(r=>r[1]!=='À confirmer')}))})).filter(s=>s.rows.length||s.starters.length);
 }
 /* ---------- fiche d'estimation (écran, texte, PDF) ---------- */
-const HEAD_KEYS=['Représentant','Produit','Client','Soumission requise pour le','Dictée du représentant','Détails techniques','Photos analysées'];
+const HEAD_KEYS=['Représentant','Demandeur','Produit','Client','Soumission requise pour le','Dictée du représentant','Détails techniques','Photos analysées'];
 function splitSummary(r){
  const secs=r.summary||[];const req=secs.find(s=>s.title==='La demande')||{rows:[]};
  const tech=secs.filter(s=>s!==req&&((s.rows&&s.rows.length)||(s.starters&&s.starters.length)));
