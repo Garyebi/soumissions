@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.12.1', VDATE='2026-12-01';
+const VERSION='v0.12.3', VDATE='2026-12-01';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -591,6 +591,7 @@ const REPS=[
  {name:'Carl Busque',email:'cbusque@ebielectric.com'},
  {name:'Martin Touzel',email:'martin.touzel@ebielectric.com'},
  {name:'Matthew Dionne',email:'mdionne@ebielectric.com'},
+ {name:'Gary Doyon',email:'gary.doyon@ebielectric.com',test:true}, // démonstrations : exclues des KPI
  {name:'Vincent Filteau',email:'vfilteau@ebielectric.com'}
 ];
 
@@ -722,8 +723,11 @@ async function supaMe(){
 }
 // Dave et Gary arrivent directement sur le Suivi; les représentants ne voient pas le Suivi (statuts gérés par Dave).
 function applyRole(){
- const r=SB.me&&SB.me.role,coord=r==='coord'||r==='admin',st=$('[data-tab=suivi]');
+ const r=SB.me&&SB.me.role,coord=r==='coord'||r==='admin',st=$('[data-tab=suivi]'),mt=$('[data-tab=mine]');
  if(st)st.hidden=r==='rep';
+ if(mt)mt.hidden=coord&&!isRequester();
+ if(coord&&!isRequester()&&activeTab==='mine')setTab('suivi');
+ try{updateMineDot();}catch(e){}
  if(coord&&activeTab==='form'&&!doneRec)setTab('suivi');
  if(r==='rep'&&activeTab==='suivi')setTab('form');
 }
@@ -779,7 +783,7 @@ function renderNotesMe(open){
   catch(x){err.textContent=x.code==='same_password'?'C’est déjà votre mot de passe actuel.':x.code==='weak_password'?'Mot de passe trop faible : allongez-le ou ajoutez des chiffres.':x.status===401||x.status===403?'Votre session a expiré : reconnectez-vous, puis réessayez.':'Le changement n’a pas fonctionné ('+(x.status||'réseau')+'). Réessayez.';}
   finally{if($('#pwGo')){go.disabled=false;go.textContent='Enregistrer le mot de passe';}}
  };
- const o=$('#sbOut');o.onclick=e=>askConfirm(e.currentTarget,()=>{SB.logout();LS.del(K_REP);const st=$('[data-tab=suivi]');if(st)st.hidden=false;setTab('form');renderNotesMe();showLogin('');},'Toucher encore pour se déconnecter');
+ const o=$('#sbOut');o.onclick=e=>askConfirm(e.currentTarget,()=>{SB.logout();LS.del(K_REP);const st=$('[data-tab=suivi]');if(st)st.hidden=false;const mt=$('[data-tab=mine]');if(mt)mt.hidden=false;setTab('form');renderNotesMe();showLogin('');},'Toucher encore pour se déconnecter');
  pwBanner();
 }
 // Rappel discret tant que la personne n'a pas choisi son propre mot de passe
@@ -1204,7 +1208,7 @@ function repHTML(f){
  const main=REPS.filter(r=>r.main),others=REPS.filter(r=>!r.main).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
  const inOther=others.some(r=>r.name===A.rep_name);
  return `<div class="field" data-f="root|rep_name"><span class="flabel">${esc(f.label)}</span><div class="pills">${main.map(r=>`<label class="pill big${A.rep_name===r.name?' on':''}"><input type="radio" name="rep" value="${esc(r.name)}" data-k="rep_name" data-s="root" ${A.rep_name===r.name?'checked':''}><span>${esc(r.name)}</span></label>`).join('')}</div>
-  ${others.length?`<select class="inp repsel${inOther?' on':''}" data-k="rep_name" data-s="root" aria-label="Autre demandeur"><option value="">Autre demandeur…</option>${others.map(r=>`<option value="${esc(r.name)}"${A.rep_name===r.name?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`:''}<div class="err"></div></div>`;
+  ${others.length?`<select class="inp repsel${inOther?' on':''}" data-k="rep_name" data-s="root" aria-label="Autre demandeur"><option value="">Autre demandeur…</option>${others.map(r=>`<option value="${esc(r.name)}"${A.rep_name===r.name?' selected':''}>${esc(r.name)}${r.test?' (démo)':''}</option>`).join('')}</select>`:''}<div class="err"></div></div>`;
 }
 function prevHTML(){
  if(!A.rep_name)return '';
@@ -1443,7 +1447,7 @@ function submit(){
   if(old.ask)rec.ask=Object.assign({},old.ask,{answeredAt:now});
   Store.put(rec);rec._edited=true;
  }else{
-  rec=Object.assign({id:nextId(f.rep&&f.rep.name),createdAt:now},f,{firstAssess:clone(f.assess),entrySec:A._t0?Math.round((Date.now()-A._t0)/1000):null,
+  rec=Object.assign({id:nextId(f.rep&&f.rep.name),createdAt:now},f,{test:!!(REPS.find(x=>x.name===(f.rep&&f.rep.name))||{}).test||undefined,firstAssess:clone(f.assess),entrySec:A._t0?Math.round((Date.now()-A._t0)/1000):null,
    status:'recue',history:[{status:'recue',at:now,note:''}],clarifications:0,completions:0,sentAt:null,coordNotes:''});
   Store.add(rec);
  }
@@ -1579,13 +1583,13 @@ function renderSuivi(){
   if(q&&![r.id,r.client,r.rep&&r.rep.name,r.quoteNo,r.productLabel].join(' ').toLowerCase().includes(q))return false;
   return true;
  });
- const actives=all.filter(r=>r.status!=='envoyee'&&r.status!=='annulee');
+ const real=all.filter(r=>!r.test),actives=real.filter(r=>r.status!=='envoyee'&&r.status!=='annulee');
  const late=actives.filter(r=>r.dateRequired&&daysBetween(today(),r.dateRequired)<0);
- const week=all.filter(r=>daysBetween(localDay(r.createdAt),today())<7);
- const sent30=all.filter(r=>r.status==='envoyee'&&r.sentAt&&daysBetween(localDay(r.sentAt),today())<30);
+ const week=real.filter(r=>daysBetween(localDay(r.createdAt),today())<7);
+ const sent30=real.filter(r=>r.status==='envoyee'&&r.sentAt&&daysBetween(localDay(r.sentAt),today())<30);
  $('#suiviStats').innerHTML=`<button type="button" class="stat click" data-sf="actives"><b>${actives.length}</b><span>Actives</span></button><div class="stat"><b style="color:${late.length?'var(--bad)':'var(--navy)'}">${late.length}</b><span>En retard</span></div><div class="stat"><b>${week.length}</b><span>Reçues (7 jours)</span></div><button type="button" class="stat click" data-sf="envoyee"><b style="color:var(--ok)">${sent30.length}</b><span>Envoyées (30 jours)</span></button>`;
  if(!all.length){$('#list').innerHTML='<div class="empty">Aucune demande pour l’instant.'+(SB.on()?'':'<br><br><button class="btn ghost sm" type="button" data-demo="load">Charger des données de démonstration</button>')+'</div>';return;}
- $('#list').innerHTML=L.length?L.map(r=>`<button type="button" class="row" data-open="${esc(r.id)}"><div class="r1"><b>${esc(r.id)}</b>${statusBadge(r.status)}${outcomeBadge(r)}${dueBadge(r)}${verdictBadge(r)}${r.clarifications?`<span class="badge b-clarif">${r.clarifications} précision${r.clarifications>1?'s':''}</span>`:''}${r.dictated?'<span class="badge aitag" style="margin:0">dictée</span>':''}${r.demo?'<span class="badge b-demo">démo</span>':''}</div><div class="r2">${esc(r.client)} · ${esc(r.productLabel)}</div><div class="r3">${esc(r.rep&&r.rep.name)} · reçue le ${fmtDate(localDay(r.createdAt))} · requise le ${fmtDate(r.dateRequired)}${r.quoteNo?' · n° '+esc(r.quoteNo):''}</div></button>`).join('')
+ $('#list').innerHTML=L.length?L.map(r=>`<button type="button" class="row" data-open="${esc(r.id)}"><div class="r1"><b>${esc(r.id)}</b>${statusBadge(r.status)}${outcomeBadge(r)}${dueBadge(r)}${verdictBadge(r)}${r.clarifications?`<span class="badge b-clarif">${r.clarifications} précision${r.clarifications>1?'s':''}</span>`:''}${r.dictated?'<span class="badge aitag" style="margin:0">dictée</span>':''}${r.demo||r.test?'<span class="badge b-demo">démo</span>':''}</div><div class="r2">${esc(r.client)} · ${esc(r.productLabel)}</div><div class="r3">${esc(r.rep&&r.rep.name)} · reçue le ${fmtDate(localDay(r.createdAt))} · requise le ${fmtDate(r.dateRequired)}${r.quoteNo?' · n° '+esc(r.quoteNo):''}</div></button>`).join('')
   :'<div class="empty">Aucune demande ne correspond aux filtres.</div>';
 }
 $('#sq').addEventListener('input',renderSuivi);
@@ -1598,7 +1602,7 @@ function openDetail(id){
  const r=Store.list().find(x=>x.id===id);if(!r)return;
  const opts=Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${r.status===k?'selected':''}>${v}</option>`).join('');
  $('#panel').innerHTML=`
- <div class="mhead"><div class="grow"><b>${esc(r.id)} — ${esc(r.client)}</b><div class="small muted">${esc(r.productLabel)} · ${esc(r.rep&&r.rep.name)} · reçue le ${fmtDate(localDay(r.createdAt))}${r.entrySec>=10?' · remplie en '+fmtDur(r.entrySec):''}</div><div style="margin-top:6px">${statusBadge(r.status)} ${dueBadge(r)} ${r.demo?'<span class="badge b-demo">démo</span>':''}</div></div><button class="x" type="button" data-close aria-label="Fermer">×</button></div>
+ <div class="mhead"><div class="grow"><b>${esc(r.id)} — ${esc(r.client)}</b><div class="small muted">${esc(r.productLabel)} · ${esc(r.rep&&r.rep.name)} · reçue le ${fmtDate(localDay(r.createdAt))}${r.entrySec>=10?' · remplie en '+fmtDur(r.entrySec):''}</div><div style="margin-top:6px">${statusBadge(r.status)} ${dueBadge(r)} ${r.demo||r.test?'<span class="badge b-demo">démo</span>':''}</div></div><button class="x" type="button" data-close aria-label="Fermer">×</button></div>
  <div class="mbody">
   <div class="printonly phead"><img src="${esc(($('.logo')||{}).src||'')}" alt="EBI Electric"><div class="pt"><b>Fiche d’estimation — ${esc(r.id)}</b><span>${esc(r.client)} · ${esc(r.productLabel)} · ${esc(r.rep&&r.rep.name||'')}</span><span>Soumission requise pour le ${fmtDate(r.dateRequired)} · reçue le ${fmtDate(localDay(r.createdAt))}</span></div><span class="pv">${VERSION}</span></div>
   <h4 style="margin-top:0">Peut-on faire la soumission ?</h4>
@@ -1924,7 +1928,7 @@ function retroH(r){
 function fmtH(h){if(h==null)return '—';return h<24?`${Math.max(1,Math.round(h))} h`:`${(h/24).toFixed(1).replace('.',',')} j`;}
 function median(a){if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;}
 function renderKPI(){
- const n=+$('#kPeriod').value||6,months=lastMonths(n),all=Store.list(),phx=Phx.get();
+ const n=+$('#kPeriod').value||6,months=lastMonths(n),all=Store.list().filter(r=>!r.test),phx=Phx.get();
  const inP=all.filter(r=>months.includes(localDay(r.createdAt).slice(0,7)));
  const act=inP.filter(r=>r.status!=='annulee');
  const last=all.length?all.map(r=>r.createdAt).sort().pop():null;
@@ -2052,7 +2056,8 @@ document.addEventListener('click',e=>{
 });
 
 /* ---------- Mes demandes : rétroaction au représentant ---------- */
-function myName(){return A.rep_name||((LS.get(K_REP,null)||{}).name)||'';}
+const isRequester=()=>!!(SB.me&&(SB.me.role==='rep'||REPS.some(x=>x.name===SB.me.nom)));
+function myName(){if(SB.on()&&SB.s){return isRequester()?SB.me.nom:'';}return A.rep_name||((LS.get(K_REP,null)||{}).name)||'';}
 function myRecs(){const me=myName();if(!me)return null;return Store.list().filter(r=>!r.demo&&r.rep&&r.rep.name===me).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}
 function needsAction(r){
  if(r.status==='envoyee'||r.status==='annulee'||r.status==='estim')return false;
