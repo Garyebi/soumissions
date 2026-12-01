@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.12.3', VDATE='2026-12-01';
+const VERSION='v0.12.4', VDATE='2026-12-01';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -672,11 +672,18 @@ const SB={
   if(!r.ok)throw Object.assign(new Error(j.msg||j.message||j.error_description||('HTTP '+r.status)),{status:r.status,code:j.error_code||j.code||''});
   this.s.pwc=true;this.save(this.s);return true;
  },
+ // Un seul renouvellement à la fois : deux renouvellements simultanés faisaient perdre la session (clé annulée par Supabase).
  async token(){
   if(!this.s)throw Object.assign(new Error('non connecté'),{status:401});
+  const L=LS.get(this.K,null);if(L&&L.rt&&L.exp>this.s.exp)this.s=L; // un autre onglet a peut-être déjà renouvelé
   if(this.s.exp-60<Date.now()/1000){
-   try{await this.auth('refresh_token',{refresh_token:this.s.rt});}
-   catch(e){if(e.status&&e.status<500)this.save(null);throw e;}
+   if(!this._rf)this._rf=this.auth('refresh_token',{refresh_token:this.s.rt}).finally(()=>{this._rf=null;});
+   try{await this._rf;}
+   catch(e){
+    const L2=LS.get(this.K,null);
+    if(L2&&L2.rt&&L2.rt!==this.s.rt&&L2.exp-60>Date.now()/1000){this.s=L2;return this.s.at;}
+    if(e.status&&e.status<500)this.save(null);throw e;
+   }
   }
   return this.s.at;
  },
