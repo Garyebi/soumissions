@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.12.5', VDATE='2026-12-02';
+const VERSION='v0.13', VDATE='2026-12-02';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -992,6 +992,27 @@ const STEP_REQ={id:'req',title:'La demande',fields:[
  ]}
 ]};
 const STEP_REVIEW={id:'review',title:'Envoi'};
+/* Standards clients (fournis par Dave Quirion, 2 déc. 2026) : remplissent les détails techniques d'un panneau.
+   La puissance (HP) de chaque démarreur et l'en-tête de la demande (client, date, etc.) restent à remplir. */
+const STD_OPTS=['Bouton faute / réarmement en façade','Indicateur de voltage','Module I/O déporté'];
+const STD_ST=(vfd,ss)=>[
+ {type:'Variateur',tag:vfd,vfd_model:'Yaskawa GA800',vfd_in:'3 %',vfd_out:'Inductance 3 %',vfd_comm:'Ethernet',vfd_keypad:'Oui',vfd_brake:'Dynamique'},
+ {type:'Démarreur magnétique',tag:'hp pour hp',mag_prot:'Fusibles',mag_ol:'Relais de surcharge standard',mag_reset:'Oui'},
+ {type:'Démarreur progressif',tag:ss,ss_model:'Benshaw RB2',ss_keypad:'Oui',ss_comm:'Ethernet',ss_brake:'Dynamique'}];
+const STDS={
+ carbotech:{label:'Carbotech',product:'mcc',
+  a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 3',safety_ctrl:'Non',opts:STD_OPTS,vind_loc:'Sortie du sectionneur',io_by:'EBI',io_model:'Rockwell Point I/O',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
+   needs:'Relais interface sur les outputs du Remote I/O'},
+  starters:STD_ST('Variateurs HD sans oversize, Freinage 150% B.T / 20% D.C','hp pour hp sauf pour les scies 200hp et +, Mettre 2 contacteurs de puissance en amont')},
+ comact:{label:'Comact',product:'mcc',
+  a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 2',opts:STD_OPTS,vind_loc:'Entrée et sortie',io_by:'EBI',io_model:'Rockwell Point IO',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
+   needs:"VFD - S'il y a des sectionneurs locaux modifiés, inclure la carte de contrôle DI-101 sur le variateur.\nVFD - Interface à relais les cut-off des boitiers de résistances\nInclure MOV + protection fusible\nInclure détecteur pertes et inversion de phase\nInclure protection fusible pour l'alimentation dans le champs de ''standstill monitor'' dans le champs pour les grosse motorisations (scie etc)\nInclure normalement entre 3 et 5 démarreurs PTNI ''spare'' en fonction de la grosseur du MCP"},
+  starters:STD_ST('Variateur HP avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation")},
+ irving:{label:'Comact · Irving',product:'mcc',
+  a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 2',opts:STD_OPTS,vind_loc:'Entrée et sortie',io_by:'EBI',io_model:'Rockwell Point IO',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
+   needs:"Boutons poussoir lumineux ''Run / Test'' en façade du panneau pour toutes les motorisation présentes.\nVFD - Inclure la carte de contrôle DI-101 sur les variateur.\nVFD - Interface à relais les cut-off des boitiers de résistances.\nInclure MOV + protection fusible.\nInclure détecteur pertes et inversion de phase.\nInclure protection fusible pour l'alimentation dans le champs de ''standstill monitor'' dans le champs pour les grosses\nmotorisations (scie etc).\nInclure normalement entre 3 et 5 démarreurs PTNI ''spare'' en fonction de la grosseur du MCP."},
+  starters:STD_ST('Variateur HD avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation")}
+};
 const STATUS={recue:'Reçue',clarif:'En clarification',estim:'En estimation',envoyee:'Soumission envoyée',annulee:'Annulée'};
 
 /* ---------- état ---------- */
@@ -1073,6 +1094,7 @@ function panelsHTML(){
  if(mul)h+=`<div class="pnbar" role="tablist">${pnTabsHTML(L,pi)}</div>`;
  h+=`<div class="pnrow"><div class="field"><span class="flabel">${mul?'Quantité de ce panneau':'Quantité de panneaux'}</span><span class="qty"><button type="button" data-act="pn-qty" data-d="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" min="1" data-k="p_qty" data-s="root" value="${esc(A.p_qty||'1')}" aria-label="Quantité de panneaux"><button type="button" data-act="pn-qty" data-d="1" aria-label="Plus">+</button></span></div>
   <div class="field pnname"><span class="flabel">Identification <span class="muted small">(facultatif)</span></span><input class="inp" data-k="p_name" data-s="root" value="${esc(A.p_name||'')}" placeholder="Ex. : MCC principal, panneau PLC convoyeur"></div></div>`;
+ h+=stdHTML();
  h+=productHTML();
  h+=`<div class="pnacts"><button type="button" class="btn ghost sm" data-act="pn-add">+ Ajouter un panneau</button>${A.product?'<button type="button" class="btn ghost sm" data-act="pn-dup">Dupliquer ce panneau</button>':''}${mul?'<button type="button" class="btn ghost sm" data-act="pn-del" style="color:#b3261e">Retirer ce panneau</button>':''}</div>`;
  if(!mul)h+='<p class="help" style="margin:-6px 0 8px">Plusieurs panneaux différents dans la même soumission (ex. : un MCC et son panneau PLC) ? Touchez « Ajouter un panneau ». Pour des panneaux identiques, augmentez simplement la quantité.</p>';
@@ -1224,6 +1246,46 @@ function prevHTML(){
  if(!L.length)return '';
  return `<div class="field"><span class="flabel">Repartir d’une demande précédente <span class="muted small">(facultatif)</span></span><select class="inp" data-prev="1"><option value="">— Nouvelle demande vierge —</option>${L.map(r=>`<option value="${esc(r.id)}">${esc(r.client)} · ${esc(r.productLabel)} · ${fmtDate(localDay(r.createdAt))}</option>`).join('')}</select><div class="help" style="margin:6px 0 0">Recopie le produit, le client et toutes les réponses techniques. Il reste à ajuster.</div></div>`;
 }
+function stdHTML(){
+ return `<div class="field"><span class="flabel">Partir d’un standard client <span class="muted small">(facultatif)</span></span><div class="pills">${Object.entries(STDS).map(([k,S])=>`<button type="button" class="pill big std${A._std===k?' on':''}" data-act="std" data-k="${k}"><span>${esc(S.label)}</span></button>`).join('')}</div><div class="help" style="margin:6px 0 0">Remplit les détails techniques ${multi()?'de ce panneau ':''}selon le standard du client. Il reste à inscrire la puissance (HP) de chaque démarreur; tout le reste se modifie à votre guise.</div></div>`;
+}
+function applyStd(k){
+ const S=STDS[k];if(!S)return;
+ setPanel(Object.assign({p_qty:A.p_qty||'1',p_name:A.p_name||'',product:S.product,_def:[],_std:k},clone(S.a),
+  {starters:S.starters.map(x=>Object.assign(clone(x),{qty:'1',hp:'',_def:[],_open:false}))}));
+ if(A._ai)A._ai=[];
+ startClock();saveDraft();rerenderKeepScroll();
+ toast(`Standard ${S.label} appliqué : inscrivez la puissance de chaque démarreur.`);
+}
+/* Ce que le demandeur a changé par rapport au standard de départ (pour Dave) */
+const stdNorm=v=>Array.isArray(v)?v.slice().sort().join('|'):(v==null?'':String(v).trim());
+function stdDiff(S,s){
+ const tech=PRODUCTS[S.product].tech,out=[];
+ const lab=id=>{const f=flat(tech).find(g=>g.id===id);return f?f.label:id;};
+ const cur=pickVisible(tech,s);delete cur.p_qty;delete cur.p_name;
+ const r0=Object.assign(clone(S.a),{starters:[]});applyDefaults(tech,r0);const ref=pickVisible(tech,r0);
+ new Set(Object.keys(cur).concat(Object.keys(ref))).forEach(k=>{
+  const base=k.replace(/_autre$/,'');
+  if(stdNorm(cur[k])!==stdNorm(ref[k])&&!out.includes(lab(base)))out.push(lab(base));
+ });
+ const L=s.starters||[],R=S.starters;
+ // Chaque type de démarreur se compare à la façon dont le standard le configure; ajouter des lignes du même type n'est pas un écart.
+ L.forEach((x,j)=>{
+  const r=R.find(y=>y.type===x.type);
+  if(!r){out.push(`Démarreur ${j+1} — ${x.type} (hors standard)`);return;}
+  const r1=clone(r);applyDefaults(STARTER,r1);const a=pickVisible(STARTER,x),b=pickVisible(STARTER,r1);
+  const ch=[];new Set(Object.keys(a).concat(Object.keys(b))).forEach(k=>{if(k==='hp'||k==='qty')return;
+   const f=STARTER.find(g=>g.id===k.replace(/_autre$/,''));const l=f?f.label:k;if(stdNorm(a[k])!==stdNorm(b[k])&&!ch.includes(l))ch.push(l);});
+  if(ch.length)out.push(`Démarreur ${j+1} (${x.type}) — ${ch.join(', ')}`);
+ });
+ R.forEach(r=>{if(!L.some(x=>x.type===r.type))out.push(`${r.type} retiré`);});
+ return out;
+}
+function stdSection(){
+ const S=A._std&&STDS[A._std];if(!S||A.product!==S.product||A.tech_in_docs)return null;
+ const d=stdDiff(S,A);
+ return {title:'Standard de départ',rows:[['Standard',S.label],['Modifié par le demandeur',d.length?d.join(' · '):'Aucune modification (sauf puissances et quantités)']]};
+}
 function productHTML(){
  return `<div class="field" data-f="root|product"><span class="flabel">Produit${(A._ai||[]).includes('product')?'<span class="aitag">dicté</span>':''}</span><div class="pgrid">${Object.entries(PRODUCTS).map(([k,p])=>`<button type="button" class="pcard${A.product===k?' on':''}" data-prod="${k}"><b>${esc(p.label)}</b><small>${esc(p.sub)}</small></button>`).join('')}</div><div class="err"></div></div>`;
 }
@@ -1287,6 +1349,7 @@ function summarize(){
   if(st.id==='req'&&A.photos&&A.photos.length)sec.rows.push(['Photos analysées',A.photos.join(', ')]);
   push();
  });
+ const sd=stdSection();if(sd){const i=out.findIndex(x=>x.title==='La demande');out.splice(i+1,0,sd);}
  return out;
 }
 function pickVisible(fields,s){
@@ -1307,6 +1370,7 @@ function visibleAnswers(){
  });
  o.tech_in_docs=!!A.tech_in_docs;
  o.p_qty=String(pQty(A));o.p_name=String(A.p_name||'');
+ if(A._std)o._std=A._std;
  return o;
 }
 function rowsHTML(rows){return '<dl class="kv">'+rows.map(([k,v,fl])=>`<dt>${esc(k)}</dt><dd${v==='À confirmer'?' class="qc"':''}>${esc(v)}${fl==='def'?' <span class="habtag">habituel</span>':''}</dd>`).join('')+'</dl>';}
@@ -1427,6 +1491,7 @@ function recFields(){
  const f=withPanel(L[0],recFields1);
  f.assess=assessAll();f.toConfirm=techConfirmAll();
  f.productLabel=prodLabelOf(L);f.panelCount=L.reduce((n,P)=>n+pQty(P),0);
+ {const u=[...new Set(L.map(P=>P._std&&STDS[P._std]?STDS[P._std].label:'').filter(Boolean))];f.std=u.length?u:undefined;}
  f.panels=L.map((P,i)=>withPanel(P,()=>({name:String(P.p_name||'').trim(),qty:pQty(P),product:P.product||'',productLabel:pProd(P),
   answers:visibleAnswers(),defaults:(A._def||[]).slice(),toConfirm:techConfirm()})));
  const head=f.summary.filter(x=>x.title==='La demande').map(x=>Object.assign({},x,{rows:x.rows.map(r=>r[0]==='Produit'?['Produit',prodLabelOf(L)]:r)}));
@@ -1443,7 +1508,7 @@ function recFields1(){
  return {product:A.product||'',productLabel:A.product?PRODUCTS[A.product].label:'Produit non précisé',client:String(A.client||'').trim()||'Client non précisé',
   rep:{name:rep.name||'Non précisé',email:rep.email},quoteNo:A.quote_no||'',dateRequired:A.date_req||'',dateDelivery:A.date_liv||'',
   techInDocs:!!A.tech_in_docs,dictated:!!String(A.dictation||'').trim()||!!(A.photos&&A.photos.length),assess:assess(),toConfirm:techConfirm(),
-  files:A.files||[],defaults:(A._def||[]).slice(),dictation:String(A.dictation||'').trim(),photos:A.photos||[],answers:visibleAnswers(),summary:summarize().map(s=>({title:s.title,rows:s.rows,starters:s.starters}))};
+  files:A.files||[],defaults:(A._def||[]).slice(),dictation:String(A.dictation||'').trim(),photos:A.photos||[],answers:visibleAnswers(),std:A._std&&STDS[A._std]?[STDS[A._std].label]:undefined,summary:summarize().map(s=>({title:s.title,rows:s.rows,starters:s.starters}))};
 }
 function submit(){
  const now=new Date().toISOString(),f=recFields();
@@ -1499,6 +1564,7 @@ form.addEventListener('click',e=>{
  if(act==='edit'){goStep(+b.dataset.step);return;}
  if(act==='edit-rep'){A._editRep=true;}
  if(act==='qd'){A[b.dataset.k]=addDays(+b.dataset.d);startClock();clearErr('root|'+b.dataset.k);}
+ if(act==='std'){const k=b.dataset.k;if(A.product||A.starters.length){askConfirm(b,()=>applyStd(k),'Toucher encore pour remplacer');return;}applyStd(k);return;}
  if(act==='pn-sel'){switchPanel(i);rerenderKeepScroll();return;}
  if(act==='pn-add'||act==='pn-dup'){addPanel(act==='pn-dup');renderWizard();const el=$('#pnSect');if(el)el.scrollIntoView({block:'start'});toast(act==='pn-dup'?'Panneau dupliqué : ajustez ce qui diffère.':'Nouveau panneau : choisissez son produit.');return;}
  if(act==='pn-del'){askConfirm(b,()=>{removePanel();renderWizard();const el=$('#pnSect');if(el)el.scrollIntoView({block:'start'});},'Toucher encore pour retirer');return;}
@@ -1792,7 +1858,7 @@ async function buildPdf(r){
  const safe=(f,t)=>{t=String(t==null?'':t).replace(/[   ]/g,' ').replace(/[✓✔]/g,'');let m=cache.get(f);if(!m){m=new Map();cache.set(f,m);}
   let o='';for(const ch of t){if(!m.has(ch)){let ok=true;try{f.widthOfTextAtSize(ch,10);}catch(e){ok=false;}m.set(ch,ok);}o+=m.get(ch)?ch:'?';}return o;};
  const wid=(f,s,t)=>f.widthOfTextAtSize(t,s);
- const wrap=(f,s,t,w)=>{const out=[];safe(f,t).split('\n').forEach(par=>{let line='';par.split(' ').forEach(word=>{const test=line?line+' '+word:word;
+ const wrap=(f,s,t,w)=>{const out=[];String(t==null?'':t).replace(/\r/g,'').split('\n').forEach(par=>{par=safe(f,par);let line='';par.split(' ').forEach(word=>{const test=line?line+' '+word:word;
    if(wid(f,s,test)<=w){line=test;return;}if(line)out.push(line);
    while(word.length>1&&wid(f,s,word)>w){let k=word.length;while(k>1&&wid(f,s,word.slice(0,k))>w)k--;out.push(word.slice(0,k));word=word.slice(k);}line=word;});out.push(line);});return out;};
  const fit=(f,s,t,w)=>{t=safe(f,t);if(wid(f,s,t)<=w)return t;while(t.length>1&&wid(f,s,t+'…')>w)t=t.slice(0,-1);return t+'…';};
