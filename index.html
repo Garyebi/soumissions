@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.13', VDATE='2026-12-02';
+const VERSION='v0.13.1', VDATE='2026-12-02';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -1092,10 +1092,10 @@ function panelsHTML(){
  const L=panelsAll(),pi=A._pi||0,mul=L.length>1;
  let h='';
  if(mul)h+=`<div class="pnbar" role="tablist">${pnTabsHTML(L,pi)}</div>`;
- h+=`<div class="pnrow"><div class="field"><span class="flabel">${mul?'Quantité de ce panneau':'Quantité de panneaux'}</span><span class="qty"><button type="button" data-act="pn-qty" data-d="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" min="1" data-k="p_qty" data-s="root" value="${esc(A.p_qty||'1')}" aria-label="Quantité de panneaux"><button type="button" data-act="pn-qty" data-d="1" aria-label="Plus">+</button></span></div>
-  <div class="field pnname"><span class="flabel">Identification <span class="muted small">(facultatif)</span></span><input class="inp" data-k="p_name" data-s="root" value="${esc(A.p_name||'')}" placeholder="Ex. : MCC principal, panneau PLC convoyeur"></div></div>`;
  h+=stdHTML();
  h+=productHTML();
+ h+=`<div class="pnrow"><div class="field"><span class="flabel">${mul?'Quantité de ce panneau':'Quantité de panneaux'}</span><span class="qty"><button type="button" data-act="pn-qty" data-d="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" min="1" data-k="p_qty" data-s="root" value="${esc(A.p_qty||'1')}" aria-label="Quantité de panneaux"><button type="button" data-act="pn-qty" data-d="1" aria-label="Plus">+</button></span></div>
+  <div class="field pnname"><span class="flabel">Identification <span class="muted small">(facultatif)</span></span><input class="inp" data-k="p_name" data-s="root" value="${esc(A.p_name||'')}" placeholder="Ex. : MCC principal, panneau PLC convoyeur"></div></div>`;
  h+=`<div class="pnacts"><button type="button" class="btn ghost sm" data-act="pn-add">+ Ajouter un panneau</button>${A.product?'<button type="button" class="btn ghost sm" data-act="pn-dup">Dupliquer ce panneau</button>':''}${mul?'<button type="button" class="btn ghost sm" data-act="pn-del" style="color:#b3261e">Retirer ce panneau</button>':''}</div>`;
  if(!mul)h+='<p class="help" style="margin:-6px 0 8px">Plusieurs panneaux différents dans la même soumission (ex. : un MCC et son panneau PLC) ? Touchez « Ajouter un panneau ». Pour des panneaux identiques, augmentez simplement la quantité.</p>';
  return h;
@@ -1427,8 +1427,9 @@ function renderWizard(){
  let html=`<h2>${A._editId?'Compléter la demande':'Nouvelle demande'}</h2>`+editBanner()+pendingBanner()
   +'<p class="lead">Environ 2 minutes, sur une seule page. Aucune question n’est obligatoire : remplissez ce que vous savez, le reste sera à confirmer.</p>'
   +dictHTML()
-  +'<h2 class="sect">La demande</h2>'+fieldsHTML(STEP_REQ.fields.filter(f=>f.type!=='product'),A,'root')
-  +`<h2 class="sect" id="pnSect">${pnSectHTML()}</h2>`+panelsHTML();
+  +'<h2 class="sect">La demande</h2>'+fieldsHTML(STEP_REQ.fields.filter(f=>f.type==='rep'||f.type==='prev'),A,'root')
+  +`<h2 class="sect" id="pnSect">${pnSectHTML()}</h2>`+panelsHTML()
+  +'<h2 class="sect">Client et documents</h2>'+fieldsHTML(STEP_REQ.fields.filter(f=>!['rep','prev','product'].includes(f.type)),A,'root');
  if(A.product&&!A.tech_in_docs){
   html+=`<h2 class="sect">Détails techniques <span>${multi()?esc(panelLabel(A,A._pi||0))+' · ':''}${esc(PRODUCTS[A.product].label)}</span></h2><p class="lead small">Les réponses habituelles sont déjà cochées et marquées <span class="habtag">habituel</span> : changez ce qui diffère, ou touchez la réponse pour la confirmer. Touchez <b>?</b> si vous ne savez pas.</p>`+fieldsHTML(PRODUCTS[A.product].tech,A,'root');
  }else if(!A.product){
