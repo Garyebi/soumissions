@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.13.2', VDATE='2026-12-02';
+const VERSION='v0.14', VDATE='2026-12-03';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -695,9 +695,49 @@ const SB={
   if(!r.ok){const j=await r.json().catch(()=>({}));throw Object.assign(new Error(j.message||('HTTP '+r.status)),{status:r.status});}
   const txt=await r.text();return txt?JSON.parse(txt):null;
  },
+ // Espace de fichiers privé « fichiers » (pièces jointes des demandes)
+ async sto(path,opt={}){
+  const t=await this.token();
+  const r=await fetch(`${SUPA.url}/storage/v1/${path}`,Object.assign({},opt,{headers:Object.assign({apikey:SUPA.key,Authorization:'Bearer '+t},opt.headers||{})}));
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.message||j.error||('HTTP '+r.status)),{status:r.status});
+  return j;
+ },
+ upload(path,file){return this.sto('object/fichiers/'+encPath(path),{method:'POST',body:file,headers:{'Content-Type':file.type||'application/octet-stream','x-upsert':'false'}});},
+ async signUrl(path){const j=await this.sto('object/sign/fichiers/'+encPath(path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})});
+  const u=j.signedURL||j.signedUrl||'';return /^https?:/.test(u)?u:`${SUPA.url}/storage/v1${u.startsWith('/')?'':'/'}${u}`;},
+ rmFiles(paths){return paths.length?this.sto('object/fichiers',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:paths})}):Promise.resolve();},
  logout(){const s=this.s;this.save(null);this.me=null;Cloud.recs=[];Cloud.phx={};
   if(s)fetch(`${SUPA.url}/auth/v1/logout`,{method:'POST',headers:{apikey:SUPA.key,Authorization:'Bearer '+s.at}}).catch(()=>{});}
 };
+const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
+/* Fichiers joints : le contenu reste en mémoire (FBLOB) jusqu'au téléversement; la demande garde {name,size,type,k,path}. */
+const FBLOB={},FMAX=20*1048576,MAILMAX=20*1048576;
+const fkey=()=>Math.random().toString(36).slice(2,10);
+const safeName=n=>String(n||'fichier').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'').slice(-80)||'fichier';
+const filesOn=()=>!!(SB.on()&&SB.s&&Cloud.db);
+async function uploadFiles(rec){
+ const L=(rec.files||[]).filter(f=>!f.path&&f.k&&FBLOB[f.k]&&!f.big);
+ if(!filesOn()||!L.length)return;
+ const st=rec._up={done:0,total:L.length,fail:[]};const show=()=>{if(doneRec&&doneRec.id===rec.id){doneRec._up=st;renderWizard();}};show();
+ for(const f of L){
+  const path=`${rec.id}/${Date.now().toString(36)}-${safeName(f.name)}`;
+  try{await SB.upload(path,FBLOB[f.k]);f.path=path;}catch(e){st.fail.push(f.name);}
+  st.done++;show();
+ }
+ const files=clone(rec.files);
+ Store.update(rec.id,{files});if(doneRec&&doneRec.id===rec.id)doneRec.files=files;
+ show();
+}
+function filesBlockHTML(r){
+ const L=r.files||[];if(!L.length)return '';
+ return `<h4 class="noprint">Fichiers joints</h4><ul class="files noprint">${L.map((f,i)=>`<li><span>${esc(f.name)} <span class="muted small">(${fmtSize(f.size||0)})</span></span>${f.path&&SB.on()?`<button type="button" class="btn ghost sm" data-fopen="${i}">Ouvrir</button>`:'<span class="small muted">non conservé — demandé par courriel</span>'}</li>`).join('')}</ul>`;
+}
+async function openFile(f){
+ const w=window.open('','_blank');
+ try{const u=await SB.signUrl(f.path);if(w)w.location.href=u;else location.href=u;}
+ catch(e){if(w)w.close();toast('Impossible d’ouvrir ce fichier : '+(e.message||'erreur'));}
+}
 const upsert=(col,id,data)=>SB.req(col,{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify([{id,data}])});
 const SupaDb={doc(p){const [col,id]=p.split('/');const after=x=>{supaSoon();return x;};return{
  set:o=>upsert(col,id,o).then(after),
@@ -829,7 +869,9 @@ const Store={
  },
  remove(id){
   if(id.startsWith('DEMO-')){LS.set(K_DEMO,this.demo().filter(r=>r.id!==id));return;}
-  if(Cloud.db){Cloud.recs=Cloud.recs.filter(r=>r.id!==id);Cloud.db.doc('demandes/'+id).delete().catch(()=>toast('Suppression non enregistrée dans la base commune.'));return;}
+  if(Cloud.db){const old=Cloud.recs.find(r=>r.id===id);const paths=((old&&old.files)||[]).map(f=>f.path).filter(Boolean);
+   Cloud.recs=Cloud.recs.filter(r=>r.id!==id);
+   Cloud.db.doc('demandes/'+id).delete().then(()=>{if(SB.on()&&paths.length)return SB.rmFiles(paths).catch(()=>{});}).catch(()=>toast('Suppression non enregistrée dans la base commune.'));return;}
   LS.set(K_SUB,this.local().filter(r=>r.id!==id));
  }
 };
@@ -1210,7 +1252,7 @@ function fieldHTML(f,s,sp){
   inner=`<textarea class="inp" ${attrs} placeholder="${esc(f.placeholder||'')}">${esc(v||'')}</textarea>`;
  }else if(f.type==='file'){
   const L=v||[];
-  inner=`<input class="inp" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.dwg,.dxf,.txt,.msg,.eml" ${attrs} ${L.length>=5?'disabled':''}>`+(L.length?'<ul class="files">'+L.map((x,i)=>`<li><span>${esc(x.name)} <span class="muted small">(${fmtSize(x.size)})</span></span><button type="button" class="lnk bad" data-act="file-del" data-i="${i}">Retirer</button></li>`).join('')+'</ul>':'');
+  inner=`<input class="inp" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.dwg,.dxf,.txt,.msg,.eml" ${attrs} ${L.length>=5?'disabled':''}>`+(L.length?'<ul class="files">'+L.map((x,i)=>`<li><span>${esc(x.name)} <span class="muted small">(${fmtSize(x.size)})</span>${x.big?' <span class="small bad">trop lourd pour l’application (plus de 20 Mo) : joignez-le au courriel</span>':(!x.path&&!(x.k&&FBLOB[x.k])?' <span class="small bad">à joindre de nouveau (page rechargée)</span>':'')}</span><button type="button" class="lnk bad" data-act="file-del" data-i="${i}">Retirer</button></li>`).join('')+'</ul>':'');
  }else{
   const t=f.type==='number'?'number':f.type;
   const extra=f.type==='number'?` inputmode="numeric" min="${f.min||0}" step="1"`:(f.type==='email'?' inputmode="email" autocomplete="email"':'');
@@ -1418,7 +1460,7 @@ function renderWizard(){
   const bad=doneRec.assess&&doneRec.assess.level==='bloque';
   const mailLbl=(doneRec._mailed?'Envoyer à nouveau à ':'Envoyer à ')+esc(coordFirst())+(doneRec._mailed?'':' par courriel');
   const mailBtn=`<button class="btn wide${bad||(Cloud.db&&!SB.on())?' ghost':''}" type="button" data-act="mail-coord" style="margin-top:12px">${mailLbl}</button>`;
-  $('#form').innerHTML=`<div class="card done"><div class="big">${bad?'!':'✓'}</div><h2>${doneRec._edited?'Demande complétée et renvoyée':'Demande envoyée'}</h2><div class="id">${esc(doneRec.id)}</div><p class="muted">${esc(doneRec.productLabel)} — ${esc(doneRec.client)}${doneRec.entrySec!=null?`<br>Remplie en ${fmtDur(doneRec.entrySec)}`:''}<br>${SB.on()?`${esc(coordFirst())} la voit maintenant dans son suivi. Touchez « Envoyer à ${esc(coordFirst())} » pour l’aviser avec la fiche PDF.`:Cloud.db?'Le coordonnateur la voit maintenant dans son suivi et vous contactera s’il manque une précision.':(CANSHARE?`Touchez « Envoyer à ${coordFirst()} », choisissez Outlook et ajoutez ${coordFirst()} comme destinataire : la fiche PDF est déjà jointe.`:`Touchez « Envoyer à ${coordFirst()} » : Outlook s’ouvre avec le message prêt, joignez-y la fiche PDF enregistrée.`)}${doneRec._pdf?(CANSHARE?'<br><b>Fiche PDF prête à envoyer.</b>':'<br><b>Fiche PDF enregistrée sur votre appareil.</b>'):''}</p>${bad?'':mailBtn}${doneRec.assess?`<div style="text-align:left;margin-top:14px">${verdictHTML(doneRec.assess,'done')}</div>`:''}${bad?`<button class="btn wide" type="button" data-act="complete-now" style="margin-top:4px">Compléter maintenant</button>`:''}${bad?mailBtn:''}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px"><button class="btn${bad?' ghost':''}" type="button" data-act="new">Nouvelle demande</button><button class="btn ghost" type="button" data-act="pdf-done">${CANSHARE&&PDFC[doneRec.id]?'Enregistrer la fiche PDF':doneRec._pdf?'Télécharger à nouveau la fiche PDF':'Télécharger la fiche PDF'}</button><button class="btn ghost" type="button" data-act="see">Voir le suivi</button></div></div>`;
+  $('#form').innerHTML=`<div class="card done"><div class="big">${bad?'!':'✓'}</div><h2>${doneRec._edited?'Demande complétée et renvoyée':'Demande envoyée'}</h2><div class="id">${esc(doneRec.id)}</div><p class="muted">${esc(doneRec.productLabel)} — ${esc(doneRec.client)}${doneRec.entrySec!=null?`<br>Remplie en ${fmtDur(doneRec.entrySec)}`:''}<br>${SB.on()?`${esc(coordFirst())} la voit maintenant dans son suivi. Touchez « Envoyer à ${esc(coordFirst())} » pour l’aviser avec la fiche PDF.`:Cloud.db?'Le coordonnateur la voit maintenant dans son suivi et vous contactera s’il manque une précision.':(CANSHARE?`Touchez « Envoyer à ${coordFirst()} », choisissez Outlook et ajoutez ${coordFirst()} comme destinataire : la fiche PDF est déjà jointe.`:`Touchez « Envoyer à ${coordFirst()} » : Outlook s’ouvre avec le message prêt, joignez-y la fiche PDF enregistrée.`)}${doneRec._pdf?(CANSHARE?'<br><b>Fiche PDF prête à envoyer.</b>':'<br><b>Fiche PDF enregistrée sur votre appareil.</b>'):''}${filesDoneHTML(doneRec)}</p>${bad?'':mailBtn}${doneRec.assess?`<div style="text-align:left;margin-top:14px">${verdictHTML(doneRec.assess,'done')}</div>`:''}${bad?`<button class="btn wide" type="button" data-act="complete-now" style="margin-top:4px">Compléter maintenant</button>`:''}${bad?mailBtn:''}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px"><button class="btn${bad?' ghost':''}" type="button" data-act="new">Nouvelle demande</button><button class="btn ghost" type="button" data-act="pdf-done">${CANSHARE&&PDFC[doneRec.id]?'Enregistrer la fiche PDF':doneRec._pdf?'Télécharger à nouveau la fiche PDF':'Télécharger la fiche PDF'}</button><button class="btn ghost" type="button" data-act="see">Voir le suivi</button></div></div>`;
   return;
  }
  $('#wizHead').style.display='';nav.style.display=activeTab==='form'?'':'none';
@@ -1530,6 +1572,7 @@ function submit(){
  A=blankAnswers();stepIdx=0;doneRec=rec;pendingImgs=[];AI.msg='';
  renderWizard();window.scrollTo(0,0);
  deliverPdf(rec,{prepare:CANSHARE}).then(ok=>{if(doneRec&&doneRec.id===rec.id){doneRec._pdf=ok;renderWizard();}});
+ uploadFiles(rec);
 }
 function copyFrom(id){
  const r=Store.list().find(x=>x.id===id);if(!r)return;
@@ -1580,7 +1623,7 @@ form.addEventListener('click',e=>{
  if(act==='st-del'){askConfirm(b,()=>{A.starters.splice(i,1);saveDraft();rerenderKeepScroll();},'Confirmer');return;}
  if(act==='st-open'){A.starters[i]._open=!A.starters[i]._open;}
  if(act==='qty'){const s=A.starters[i];s.qty=String(Math.max(1,(parseInt(s.qty,10)||0)+(+b.dataset.d)));clearErr(`st:${i}|qty`);}
- if(act==='file-del'){A.files.splice(i,1);if(!A.files.length&&A.tech_in_docs)A.tech_in_docs=false;}
+ if(act==='file-del'){const x=A.files[i];if(x&&x.k)delete FBLOB[x.k];A.files.splice(i,1);if(!A.files.length&&A.tech_in_docs)A.tech_in_docs=false;}
  saveDraft();rerenderKeepScroll();
 });
 form.addEventListener('input',e=>{
@@ -1607,7 +1650,9 @@ form.addEventListener('change',e=>{
  else if(t.tagName==='SELECT'&&k==='rep_name'){if(!t.value)return;sc[k]=t.value;undef(sc,k);A._editRep=false;LS.set(K_REP,{name:t.value});}
  else if(t.type==='checkbox'&&t.dataset.toggle){sc[k]=t.checked;}
  else if(t.type==='checkbox'){const set=new Set(sc[k]||[]);t.checked?set.add(t.value):set.delete(t.value);sc[k]=Array.from(set);}
- else if(t.type==='file'){const add=Array.from(t.files).map(f=>({name:f.name,size:f.size}));sc[k]=(sc[k]||[]).concat(add).slice(0,5);}
+ else if(t.type==='file'){const add=Array.from(t.files).map(f=>{const kk=fkey();FBLOB[kk]=f;return {name:f.name,size:f.size,type:f.type||'',k:kk,big:f.size>FMAX||undefined};});
+  sc[k]=(sc[k]||[]).filter(x=>x.path||(x.k&&FBLOB[x.k])||x.big).concat(add).slice(0,5);
+  if(add.some(x=>x.big))toast('Un fichier dépasse 20 Mo : il faudra le joindre vous-même au courriel.');}
  else return;
  if(k!=='rep_name')startClock();
  saveDraft();rerenderKeepScroll();
@@ -1688,6 +1733,7 @@ function openDetail(id){
    <button class="btn${r.status==='estim'?'':' ghost'} sm" type="button" id="dSentBtn">✓ Soumission envoyée</button>
   </div>`}
   ${ficheHTML(r)}
+  ${filesBlockHTML(r)}
   <h4 class="noprint">Suivi</h4>
   <div class="grid2 noprint">
    <label class="lbl">Statut<select class="inp" id="dStatus">${opts}</select></label>
@@ -1736,6 +1782,7 @@ function openDetail(id){
  $('#panel').onclick=e=>{const b=e.target.closest('[data-outc]');if(b){setOutcome(id,{res:b.dataset.outc});renderSuivi();openDetail(id);}};
  $('#panel').onchange=e=>{const t=e.target;if(t.dataset.outr!=null){setOutcome(id,{reason:t.value});renderSuivi();}else if(t.dataset.outn!=null){setOutcome(id,{note:t.value.trim()});}};
  $('#dPdf').onclick=e=>{const b=e.currentTarget;b.disabled=true;deliverPdf(cur()).finally(()=>{b.disabled=false;});};
+ $('#panel').querySelectorAll('[data-fopen]').forEach(b=>b.onclick=()=>{const f=(cur().files||[])[+b.dataset.fopen];if(f&&f.path)openFile(f);});
  $('#dDel').onclick=e=>askConfirm(e.currentTarget,()=>{Store.remove(id);closeModal();renderSuivi();},'Confirmer la suppression');
 }
 function receivedOnly(secs){
@@ -1814,6 +1861,16 @@ const PDFC={};
 const MOBILE=(()=>{try{return matchMedia('(pointer:coarse)').matches;}catch(e){return false;}})();
 const CANSHARE=MOBILE&&!!(navigator.share&&navigator.canShare);
 const coordFirst=()=>COORD.name.split(' ')[0];
+function filesDoneHTML(r){
+ const L=r.files||[];if(!L.length)return '';
+ const u=r._up;
+ if(u&&u.done<u.total)return `<br><b>Fichiers joints : envoi ${u.done+1} de ${u.total}…</b> Gardez cette page ouverte.`;
+ const kept=L.filter(f=>f.path),miss=L.filter(f=>!f.path);
+ let h='';
+ if(kept.length)h+=`<br><b>${kept.length} fichier${kept.length>1?'s':''} joint${kept.length>1?'s':''} à la demande ✓</b>`;
+ if(miss.length)h+=`<br><span class="bad"><b>À joindre vous-même au courriel :</b> ${miss.map(f=>esc(f.name)).join(', ')}</span>`;
+ return h;
+}
 function mailParts(r){
  const a=r.assess||{crit:[],other:[]},v=VERDICT[a.level]||VERDICT.complete;
  const subject=`Demande de soumission ${r.id} — ${r.client||'client à préciser'} — ${r.productLabel||''}`;
@@ -1821,17 +1878,26 @@ function mailParts(r){
   `Client : ${r.client||'à préciser'}`,`Produit : ${r.productLabel||'à préciser'}`,
   `Soumission requise le : ${r.dateRequired?fmtDate(r.dateRequired):'à préciser'}`,`Verdict : ${v.t}`];
  if((a.crit||[]).length)L.push(`Essentiel manquant : ${a.crit.join(', ')}`);
- L.push('',`La fiche complète est jointe (${pdfName(r)}).`,'','Merci,',(r.rep&&r.rep.name&&r.rep.name!=='Non précisé')?r.rep.name:'');
+ L.push('',`La fiche complète est jointe (${pdfName(r)}).`);
+ {const F=r.files||[],kept=F.filter(f=>f.path),miss=F.filter(f=>!f.path);
+  if(kept.length)L.push(`Fichiers joints à la demande (à ouvrir dans le Suivi) : ${kept.map(f=>f.name).join(', ')}`);
+  if(miss.length)L.push(`Fichiers joints à ce courriel : ${miss.map(f=>f.name).join(', ')}`);}
+ L.push('','Merci,',(r.rep&&r.rep.name&&r.rep.name!=='Non précisé')?r.rep.name:'');
  return {subject,body:L.join('\n')};
 }
 function sendToCoord(r){
+ if(r._up&&r._up.done<r._up.total){toast('Un instant : les fichiers joints finissent de s’envoyer.');return;}
  const {subject,body}=mailParts(r),blob=PDFC[r.id];
  const mark=()=>{if(doneRec&&doneRec.id===r.id){doneRec._mailed=true;renderWizard();}};
  if(MOBILE&&blob&&navigator.share&&navigator.canShare){
   const file=new File([blob],pdfName(r),{type:'application/pdf'});
   let ok=false;try{ok=navigator.canShare({files:[file]});}catch(e){}
+  let all=[file];
+  const extra=(r.files||[]).filter(f=>!f.big).map(f=>f.k&&FBLOB[f.k]).filter(Boolean);
+  if(extra.length){const tot=extra.reduce((n,x)=>n+x.size,blob.size||0);let ok2=false;try{ok2=tot<=MAILMAX&&navigator.canShare({files:[file].concat(extra)});}catch(e){}
+   if(ok2)all=[file].concat(extra);else toast('Les fichiers joints restent dans la demande : Dave les ouvrira dans le Suivi.');}
   if(ok){
-   navigator.share({files:[file],title:subject,text:(COORD.email?`Pour : ${COORD.name} <${COORD.email}>\n\n`:'')+body})
+   navigator.share({files:all,title:subject,text:(COORD.email?`Pour : ${COORD.name} <${COORD.email}>\n\n`:'')+body})
     .then(()=>{mark();toast('Demande partagée.');})
     .catch(e=>{if(e&&e.name==='AbortError')return;openCoordMail(r,subject,body);mark();});
    return;
