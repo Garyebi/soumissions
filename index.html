@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.15', VDATE='2026-12-04';
+const VERSION='v0.15.1', VDATE='2026-12-07';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -1024,12 +1024,12 @@ const STEP_REQ={id:'req',title:'La demande',fields:[
  {id:'product',type:'product',label:'Produit'},
  {id:'client',type:'text',label:'Client'},
  {id:'client_code',type:'text',label:'Code client Fidelio',req:false,placeholder:'Ex. : HESA01',help:'Facultatif, si vous le connaissez.'},
+ T('quote_no','N° de soumission Fidelio, si déjà ouverte',{placeholder:'Ex. : SOU0023003',help:'Facultatif.'}),
  {id:'date_req',type:'date',label:'Soumission requise pour le',quick:[['Dans 3 jours',3],['1 semaine',7],['2 semaines',14]]},
  {id:'files',type:'file',label:'Devis, plans, liste I/O ou photos',help:'Facultatif. Jusqu’à 5 fichiers; sur téléphone, une photo suffit.'},
  {id:'tech_in_docs',type:'toggle',label:'Les détails techniques sont dans les documents joints',help:'Masque les questions techniques : l’estimation prendra les réponses dans les documents.'},
  TA('needs','Précisions (facultatif)',{show:s=>!!s.tech_in_docs}),
  {type:'more',label:'Plus d’infos (facultatif)',fields:[
-  T('quote_no','N° de soumission Fidelio, si déjà ouverte',{placeholder:'Ex. : SOU0023003'}),
   T('contact_name','Personne-ressource chez le client'),
   {id:'contact_email',type:'email',label:'Courriel de la personne-ressource',req:false},
   R('competition','Compétition',['Oui','Non','Inconnue'],{confirm:false}),
