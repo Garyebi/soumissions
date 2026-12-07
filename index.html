@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.15.1', VDATE='2026-12-07';
+const VERSION='v0.15.3', VDATE='2026-12-07';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -593,7 +593,9 @@ const REPS=[
  {name:'Matthew Dionne',email:'mdionne@ebielectric.com'},
  {name:'Marie-Pier Bisson',email:'mpbisson@ebielectric.com'}, // coordonnatrice des panneaux : fait aussi des demandes
  {name:'Gary Doyon',email:'gary.doyon@ebielectric.com',test:true}, // démonstrations : exclues des KPI
- {name:'Vincent Filteau',email:'vfilteau@ebielectric.com'}
+ {name:'Vincent Filteau',email:'vfilteau@ebielectric.com'},
+ {name:'Cynthia Lapierre',email:'clapierre@ebielectric.com'},
+ {name:'Samuel Fortier',email:'sfortier@ebielectric.com'}
 ];
 
 /* Coordonnateur qui reçoit les demandes (courriel à compléter par les T.I.) */
@@ -773,11 +775,12 @@ async function supaMe(){
 function applyRole(){
  const r=SB.me&&SB.me.role,coord=r==='coord'||r==='admin',st=$('[data-tab=suivi]'),mt=$('[data-tab=mine]');
  if(st)st.hidden=r==='rep';
+ {const kt=$('[data-tab=kpi]');if(kt)kt.hidden=r==='rep';} // indicateurs de gestion : coordination seulement
  if(mt)mt.hidden=coord&&!isRequester();
  if(coord&&!isRequester()&&activeTab==='mine')setTab('suivi');
  try{updateMineDot();}catch(e){}
  if(coord&&activeTab==='form'&&!doneRec)setTab('suivi');
- if(r==='rep'&&activeTab==='suivi')setTab('form');
+ if(r==='rep'&&(activeTab==='suivi'||activeTab==='kpi'))setTab('form');
 }
 function showLogin(msg){
  let o=$('#sbLogin');
@@ -2591,6 +2594,7 @@ async function initCloud(){
 
 /* ---------- onglets ---------- */
 function setTab(t){try{updateMineDot();}catch(e){}
+ if(SB.me&&SB.me.role==='rep'&&(t==='suivi'||t==='kpi'))t='form';
  activeTab=t;
  $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
