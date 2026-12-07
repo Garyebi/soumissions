@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.15.3', VDATE='2026-12-07';
+const VERSION='v0.15.4', VDATE='2026-12-07';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -1222,7 +1222,7 @@ const VERDICT={
 function verdictHTML(a,who){
  const v=VERDICT[a.level]||VERDICT.complete;
  const list=(t,L)=>L.length?`<div class="vlist"><b>${t} (${L.length})</b><ul>${L.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:'';
- const tail=who==='done'&&a.level==='bloque'?'<div class="vnote">Si vous avez ces réponses, complétez la demande maintenant : elle partira plus vite. Sinon, le coordonnateur vous contactera.</div>':who==='rep'&&a.level!=='complete'?`<div class="vnote">${a.level==='bloque'?'Si vous pouvez obtenir ces réponses, la soumission partira plus vite. Vous pouvez quand même envoyer : le coordonnateur vous contactera.':'Vous pouvez envoyer : l’estimation confirmera ces points.'}</div>`:'';
+ const tail=who==='done'&&a.level==='bloque'?`<div class="vnote">Envoyez-la quand même à ${esc(coordFirst())} : il vous contactera pour ces réponses. Vous pourrez aussi la compléter plus tard dans « Mes demandes ».</div>`:who==='rep'&&a.level!=='complete'?`<div class="vnote">${a.level==='bloque'?'Si vous pouvez obtenir ces réponses, la soumission partira plus vite. Vous pouvez quand même envoyer : le coordonnateur vous contactera.':'Vous pouvez envoyer : l’estimation confirmera ces points.'}</div>`:'';
  return `<div class="verdict v-${v.cls}"><div class="vt">${v.t}</div><div class="vd">${v.d}</div>${list('Essentiel',a.crit||[])}${list('À confirmer',a.other||[])}${tail}</div>`;
 }
 function verdictBadge(r){if(r.status==='envoyee'||r.status==='annulee')return '';
@@ -1467,8 +1467,8 @@ function renderWizard(){
   $('#stepper').innerHTML='';$('#wizHead').style.display='none';nav.style.display='none';
   const bad=doneRec.assess&&doneRec.assess.level==='bloque';
   const mailLbl=(doneRec._mailed?'Envoyer à nouveau à ':'Envoyer à ')+esc(coordFirst())+(doneRec._mailed?'':' par courriel');
-  const mailBtn=`<button class="btn wide${bad||(Cloud.db&&!SB.on())?' ghost':''}" type="button" data-act="mail-coord" style="margin-top:12px">${mailLbl}</button>`;
-  $('#form').innerHTML=`<div class="card done"><div class="big">${bad?'!':'✓'}</div><h2>${doneRec._edited?'Demande complétée et renvoyée':'Demande envoyée'}</h2><div class="id">${esc(doneRec.id)}</div><p class="muted">${esc(doneRec.productLabel)} — ${esc(doneRec.client)}${doneRec.entrySec!=null?`<br>Remplie en ${fmtDur(doneRec.entrySec)}`:''}<br>${SB.on()?`${esc(coordFirst())} la voit maintenant dans son suivi. Touchez « Envoyer à ${esc(coordFirst())} » pour l’aviser avec la fiche PDF.`:Cloud.db?'Le coordonnateur la voit maintenant dans son suivi et vous contactera s’il manque une précision.':(CANSHARE?`Touchez « Envoyer à ${coordFirst()} », choisissez Outlook et ajoutez ${coordFirst()} comme destinataire : la fiche PDF est déjà jointe.`:`Touchez « Envoyer à ${coordFirst()} » : Outlook s’ouvre avec le message prêt, joignez-y la fiche PDF enregistrée.`)}${doneRec._pdf?(CANSHARE?'<br><b>Fiche PDF prête à envoyer.</b>':'<br><b>Fiche PDF enregistrée sur votre appareil.</b>'):''}${filesDoneHTML(doneRec)}</p>${bad?'':mailBtn}${doneRec.assess?`<div style="text-align:left;margin-top:14px">${verdictHTML(doneRec.assess,'done')}</div>`:''}${bad?`<button class="btn wide" type="button" data-act="complete-now" style="margin-top:4px">Compléter maintenant</button>`:''}${bad?mailBtn:''}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px"><button class="btn${bad?' ghost':''}" type="button" data-act="new">Nouvelle demande</button><button class="btn ghost" type="button" data-act="pdf-done">${CANSHARE&&PDFC[doneRec.id]?'Enregistrer la fiche PDF':doneRec._pdf?'Télécharger à nouveau la fiche PDF':'Télécharger la fiche PDF'}</button><button class="btn ghost" type="button" data-act="see">Voir le suivi</button></div></div>`;
+  const mailBtn=`<button class="btn wide${Cloud.db&&!SB.on()?' ghost':''}" type="button" data-act="mail-coord" style="margin-top:12px">${mailLbl}</button>`;
+  $('#form').innerHTML=`<div class="card done"><div class="big">${bad?'!':'✓'}</div><h2>${doneRec._edited?'Demande complétée et renvoyée':'Demande envoyée'}</h2><div class="id">${esc(doneRec.id)}</div><p class="muted">${esc(doneRec.productLabel)} — ${esc(doneRec.client)}${doneRec.entrySec!=null?`<br>Remplie en ${fmtDur(doneRec.entrySec)}`:''}<br>${SB.on()?`${esc(coordFirst())} la voit maintenant dans son suivi. Touchez « Envoyer à ${esc(coordFirst())} » pour l’aviser avec la fiche PDF.`:Cloud.db?'Le coordonnateur la voit maintenant dans son suivi et vous contactera s’il manque une précision.':(CANSHARE?`Touchez « Envoyer à ${coordFirst()} », choisissez Outlook et ajoutez ${coordFirst()} comme destinataire : la fiche PDF est déjà jointe.`:`Touchez « Envoyer à ${coordFirst()} » : Outlook s’ouvre avec le message prêt, joignez-y la fiche PDF enregistrée.`)}${doneRec._pdf?(CANSHARE?'<br><b>Fiche PDF prête à envoyer.</b>':'<br><b>Fiche PDF enregistrée sur votre appareil.</b>'):''}${filesDoneHTML(doneRec)}</p>${bad?'':mailBtn}${doneRec.assess?`<div style="text-align:left;margin-top:14px">${verdictHTML(doneRec.assess,'done')}</div>`:''}${bad?mailBtn:''}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px"><button class="btn ghost" type="button" data-act="new">Nouvelle demande</button><button class="btn ghost" type="button" data-act="pdf-done">${CANSHARE&&PDFC[doneRec.id]?'Enregistrer la fiche PDF':doneRec._pdf?'Télécharger à nouveau la fiche PDF':'Télécharger la fiche PDF'}</button><button class="btn ghost" type="button" data-act="see">Voir le suivi</button></div></div>`;
   return;
  }
  $('#wizHead').style.display='';nav.style.display=activeTab==='form'?'':'none';
@@ -1884,7 +1884,7 @@ function filesDoneHTML(r){
 }
 function mailParts(r){
  const a=r.assess||{crit:[],other:[]},v=VERDICT[a.level]||VERDICT.complete;
- const subject=`Demande de soumission ${r.id} — ${r.client||'client à préciser'} — ${r.productLabel||''}`;
+ const subject=`Demande de soumission ${r.id}${r.quoteNo?' — '+r.quoteNo+(r.quoteRev?' rév. '+r.quoteRev:''):''} — ${r.client||'client à préciser'} — ${r.productLabel||''}`;
  const L=[`Bonjour ${coordFirst()},`,'',`Voici la demande de soumission ${r.id}.`,'',
   `Client : ${r.client||'à préciser'}${r.clientCode?' ('+r.clientCode+')':''}`,`Produit : ${r.productLabel||'à préciser'}`,
   `Soumission requise le : ${r.dateRequired?fmtDate(r.dateRequired):'à préciser'}`,`Verdict : ${v.t}`];
