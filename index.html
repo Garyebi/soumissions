@@ -106,7 +106,7 @@ details.more .field{border:0;border-top:1px solid #edf1f6;border-radius:0;paddin
 }
 /* produit */
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media(min-width:700px){.pgrid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:700px){.pgrid{grid-template-columns:repeat(5,1fr)}}
 .pcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;cursor:pointer;min-height:64px}
 .pcard:hover{border-color:var(--blue2)}
 .pcard.on{border-color:var(--navy);background:var(--navy);color:#fff}
@@ -533,7 +533,7 @@ table.t td:first-child{white-space:nowrap}
 <pre>{
   "id": "DS-2026-0001",
   "createdAt": "2026-11-07T15:02:00.000Z",
-  "product": "mcc | plcmix | plc | cfp",
+  "product": "mcc | plcmix | plc | console | cfp",
   "client": "…",
   "rep": { "name": "…", "email": "…" },
   "quoteNo": "",
@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.15.4', VDATE='2026-12-07';
+const VERSION='v0.16', VDATE='2026-12-08';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -606,6 +606,7 @@ const CRIT={
  mcc:['volt','nema','main_sw','safety'],
  plcmix:['volt','nema','main_sw','ctrl_type','ctrl_by','safety'],
  plc:['volt_ctrl','nema','ctrl_type','ctrl_by','safety'],
+ console:['volt_ctrl','nema','cons_type'],
  cfp:['volt','nema','cfp_in','cfp_type','kvar']
 };
 const CRIT_ST={'Variateur':['hp','vfd_model'],'Démarreur magnétique':['hp'],'Démarreur progressif':['hp','ss_model']};
@@ -614,7 +615,7 @@ const NEEDS_STARTERS=['mcc','plcmix'];
 /* Réponses cochées d'avance — à valider avec le coordonnateur */
 const DEFAULTS={
  volt:'600 V', nema:'NEMA 12', ctrl_pwr:'Transfo dans le panneau',
- ctrl_by:'EBI', ctrl_comm:'Ethernet', di_v:'24 VCC', do_v:'24 VCC',
+ ctrl_by:'EBI', ctrl_comm:'Ethernet',
  vfd_out:'Aucune', vfd_comm:'Ethernet', vfd_keypad:'Oui', vfd_brake:'Aucun',
  mag_reset:'Non', ss_keypad:'Oui', ss_comm:'Ethernet', ss_brake:'Aucun'
 };
@@ -918,11 +919,13 @@ const SAFETY=['Cat. 2','Cat. 3','Cat. 4','Aucun'];
 const VOLT=R('volt','Voltage',['600 V','480 V','240 V / 3 ph','240 V / 1 ph'],{other:true});
 const ALIM=(voltField,extra=[])=>[G('Alimentation et boîtier'),voltField,...extra,
  R('nema','NEMA',['NEMA 12','NEMA 4','NEMA 4X']),
- R('nema_mat','Matériau NEMA 4X',['Polyester','Inox 304','Inox 316'],{show:eq('nema','NEMA 4X')})];
+ R('nema_mat','Matériau NEMA 4X',['Polyester','Inox 304','Inox 316'],{show:eq('nema','NEMA 4X')}),
+ R('sep_cp','Séparation contrôle / puissance',YN)];
 const BORNIERS=R('borniers','Borniers',['En haut','En bas']);
 const INSTALL=R('install','Installation',['Murale','Autoportante']);
 const SECT=opts=>[G('Sectionneur principal'),R('main_sw','Type',opts),
- R('kaic','Capacité de rupture',KA,{other:true,show:eq('main_sw','Disjoncteur (MCCB)')})];
+ R('kaic','Capacité de rupture',KA,{other:true,show:eq('main_sw','Disjoncteur (MCCB)','Non fusible','Non fusible « flange »')}),
+ R('trip','Trip unit',['LI','LSI','LSIG'],{show:eq('main_sw','Disjoncteur (MCCB)')})];
 const NOTES=[G('Autres besoins'),TA('needs','Besoins particuliers ou autres options',{placeholder:'Facultatif — sur téléphone, le micro du clavier permet de dicter.'})];
 const STARTERS_FIELD={id:'starters',type:'starters',label:'Démarreurs'};
 
@@ -931,12 +934,12 @@ const CTRL=[G('Contrôle'),
  T('ctrl_model','Marque et modèle',{ask:true,placeholder:'ex. Allen-Bradley CompactLogix'}),
  R('ctrl_by','Fourni par',['EBI','Le client']),
  R('ctrl_comm','Communication',COMM,{other:true}),
- R('di_v','Entrées digitales',['120 VCA','24 VCC'],{other:true}),
- R('do_v','Sorties digitales',['120 VCA','24 VCC'],{other:true})];
+ T('io_volt','Entrées / sorties digitales : voltage si autre que 24 VCC',{placeholder:'Laisser vide si 24 VCC'})];
 const SAFE_PLC=[G('Sécurité'),
  R('safety','Niveau',SAFETY,{help:'Cat. 2 : relais de sécurité · Cat. 3 : + redondance · Cat. 4 : + diagnostic'}),
  R('safety_mgmt','Gestion',['Carte « safe » sur PLC / I/O','Contrôleur de sécurité'],{show:s=>!!s.safety&&s.safety!=='Aucun'&&s.safety!==QC}),
- R('safety_ctrl','Contrôleur de sécurité dans le cabinet',['Oui','Non','MCR en contrôle seulement'],{show:s=>!!s.safety&&s.safety!=='Aucun'&&s.safety!==QC&&s.safety_mgmt==='Contrôleur de sécurité'})];
+ R('safety_ctrl','Contrôleur de sécurité dans le cabinet',['Oui','Non','MCR en contrôle seulement'],{show:s=>!!s.safety&&s.safety!=='Aucun'&&s.safety!==QC&&s.safety_mgmt==='Contrôleur de sécurité'}),
+ R('safety_prog','Contrôleur de sécurité programmable',YN,{show:s=>s.safety_ctrl==='Oui'&&!!s.safety&&s.safety!=='Aucun'&&s.safety!==QC&&s.safety_mgmt==='Contrôleur de sécurité'})];
 const O_IOLIST='Liste I/O jointe', O_RELAY='Relais d’interface sur les sorties', O_TVSS='Filtre TVSS sur les entrées',
  O_PLUG='Prise 120 V / RJ45 en façade', O_REMOTE='Accès à distance', O_HMI='Interface opérateur (HMI)',
  O_SENS='Capteurs', O_SENSB='Supports de capteurs', O_INTR='Zone intrinsèque', O_BTN='Boutonnerie en façade',
@@ -962,6 +965,7 @@ const OL1='Relais de surcharge standard', OL2='Relais intelligent (communication
 const STARTER=[
  T('tag','Charge / description',{placeholder:'ex. Pompes P-101 à P-103'}),
  T('vfd_model','Marque et modèle',{ask:true,show:isT('Variateur'),placeholder:'ex. ABB ACS580'}),
+ R('vfd_over','Oversize',YN,{show:isT('Variateur')}),
  R('vfd_in','Inductance d’entrée',['3 %','5 %','Aucune'],{show:isT('Variateur')}),
  R('vfd_out','Sortie',['Inductance 3 %','Inductance 5 %','Filtre dV/dt','Filtre sinusoïdal','Aucune'],{show:isT('Variateur')}),
  R('vfd_comm','Communication',COMM,{other:true,show:isT('Variateur')}),
@@ -973,6 +977,7 @@ const STARTER=[
  R('mag_reset','Réarmement électrique',YN,{show:s=>s.type==='Démarreur magnétique'&&s.mag_ol===OL1}),
  R('mag_comm','Communication du relais',['Ethernet','Modbus'],{other:true,show:s=>s.type==='Démarreur magnétique'&&s.mag_ol===OL2}),
  T('ss_model','Marque et modèle',{ask:true,show:isT('Démarreur progressif')}),
+ R('ss_over','Oversize',YN,{show:isT('Démarreur progressif')}),
  R('ss_keypad','Clavier en façade',YN,{show:isT('Démarreur progressif')}),
  R('ss_comm','Communication',['Ethernet','Modbus','Aucune'],{other:true,show:isT('Démarreur progressif')}),
  R('ss_brake','Freinage',['Aucun','Dynamique','Contacteur-inverseur'],{show:isT('Démarreur progressif')})];
@@ -985,6 +990,7 @@ const PRODUCTS={
   G('Sécurité'),
   R('safety','Niveau',SAFETY,{help:'Cat. 2 : relais de sécurité · Cat. 3 : + redondance · Cat. 4 : + diagnostic'}),
   R('safety_ctrl','Contrôleur de sécurité dans le MCC',['Oui','Non','MCR en contrôle seulement'],{show:s=>s.safety==='Cat. 3'||s.safety==='Cat. 4'}),
+  R('safety_prog','Contrôleur de sécurité programmable',YN,{show:s=>s.safety_ctrl==='Oui'&&(s.safety==='Cat. 3'||s.safety==='Cat. 4')}),
   G('Démarreurs'),STARTERS_FIELD,
   G('Options'),CK('opts','Touchez les options incluses',[O_SECT,O_BP,O_VIND,O_IO]),...OPT_DETAILS,CTRL_PWR,
   ...NOTES]},
@@ -999,6 +1005,15 @@ const PRODUCTS={
   ...ALIM(R('volt_ctrl','Alimentation principale',['120 V','24 VCA','24 VCC'],{other:true}),[INSTALL]),
   ...CTRL,...SAFE_PLC,
   G('Options'),CK('opts','Touchez les options incluses',OPTS_CTRL),...OPT_DETAILS,
+  ...NOTES]},
+ console:{label:'Console',sub:'Pupitre opérateur',tech:[
+  ...ALIM(R('volt_ctrl','Alimentation principale',['120 V','24 VCA','24 VCC'],{other:true})),
+  G('Console'),
+  R('cons_type','Type',['Sur pied (pupitre)','De table','Murale'],{other:true}),
+  T('cons_dim','Dimensions approximatives',{ask:true,placeholder:'ex. 36 x 24 x 48 po'}),
+  R('cons_link','Liaison avec le panneau principal',['Câblage direct','Module I/O déporté dans la console','PLC dans la console'],{other:true}),
+  T('cons_cable','Distance approximative du panneau principal',{placeholder:'ex. 30 m'}),
+  G('Options'),CK('opts','Touchez les options incluses',[O_BTN,O_HMI,O_PLUG,O_REMOTE,O_IOLIST]),...OPT_DETAILS,
   ...NOTES]},
  cfp:{label:'Banque de condensateurs',sub:'CFP',tech:[
   ...ALIM(VOLT),
@@ -1045,23 +1060,23 @@ const STEP_REVIEW={id:'review',title:'Envoi'};
 /* Standards clients (fournis par Dave Quirion, 2 déc. 2026) : remplissent les détails techniques d'un panneau.
    La puissance (HP) de chaque démarreur et l'en-tête de la demande (client, date, etc.) restent à remplir. */
 const STD_OPTS=['Bouton faute / réarmement en façade','Indicateur de voltage','Module I/O déporté'];
-const STD_ST=(vfd,ss)=>[
- {type:'Variateur',tag:vfd,vfd_model:'Yaskawa GA800',vfd_in:'3 %',vfd_out:'Inductance 3 %',vfd_comm:'Ethernet',vfd_keypad:'Oui',vfd_brake:'Dynamique'},
+const STD_ST=(vfd,ss,ov)=>[
+ {type:'Variateur',tag:vfd,vfd_over:ov?'Oui':'Non',vfd_model:'Yaskawa GA800',vfd_in:'3 %',vfd_out:'Inductance 3 %',vfd_comm:'Ethernet',vfd_keypad:'Oui',vfd_brake:'Dynamique'},
  {type:'Démarreur magnétique',tag:'hp pour hp',mag_prot:'Fusibles',mag_ol:'Relais de surcharge standard',mag_reset:'Oui'},
- {type:'Démarreur progressif',tag:ss,ss_model:'Benshaw RB2',ss_keypad:'Oui',ss_comm:'Ethernet',ss_brake:'Dynamique'}];
+ {type:'Démarreur progressif',tag:ss,ss_over:ov?'Oui':'Non',ss_model:'Benshaw RB2',ss_keypad:'Oui',ss_comm:'Ethernet',ss_brake:'Dynamique'}];
 const STDS={
  carbotech:{label:'Carbotech',product:'mcc',
   a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 3',safety_ctrl:'Non',opts:STD_OPTS,vind_loc:'Sortie du sectionneur',io_by:'EBI',io_model:'Rockwell Point I/O',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
    needs:'Relais interface sur les outputs du Remote I/O'},
-  starters:STD_ST('Variateurs HD sans oversize, Freinage 150% B.T / 20% D.C','hp pour hp sauf pour les scies 200hp et +, Mettre 2 contacteurs de puissance en amont')},
+  starters:STD_ST('Variateurs HD sans oversize, Freinage 150% B.T / 20% D.C','hp pour hp sauf pour les scies 200hp et +, Mettre 2 contacteurs de puissance en amont',false)},
  comact:{label:'Comact',product:'mcc',
   a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 2',opts:STD_OPTS,vind_loc:'Entrée et sortie',io_by:'EBI',io_model:'Rockwell Point IO',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
    needs:"VFD - S'il y a des sectionneurs locaux modifiés, inclure la carte de contrôle DI-101 sur le variateur.\nVFD - Interface à relais les cut-off des boitiers de résistances\nInclure MOV + protection fusible\nInclure détecteur pertes et inversion de phase\nInclure protection fusible pour l'alimentation dans le champs de ''standstill monitor'' dans le champs pour les grosse motorisations (scie etc)\nInclure normalement entre 3 et 5 démarreurs PTNI ''spare'' en fonction de la grosseur du MCP"},
-  starters:STD_ST('Variateur HP avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation")},
+  starters:STD_ST('Variateur HP avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation",true)},
  irving:{label:'Comact · Irving',product:'mcc',
   a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 2',opts:STD_OPTS,vind_loc:'Entrée et sortie',io_by:'EBI',io_model:'Rockwell Point IO',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
    needs:"Boutons poussoir lumineux ''Run / Test'' en façade du panneau pour toutes les motorisation présentes.\nVFD - Inclure la carte de contrôle DI-101 sur les variateur.\nVFD - Interface à relais les cut-off des boitiers de résistances.\nInclure MOV + protection fusible.\nInclure détecteur pertes et inversion de phase.\nInclure protection fusible pour l'alimentation dans le champs de ''standstill monitor'' dans le champs pour les grosses\nmotorisations (scie etc).\nInclure normalement entre 3 et 5 démarreurs PTNI ''spare'' en fonction de la grosseur du MCP."},
-  starters:STD_ST('Variateur HD avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation")}
+  starters:STD_ST('Variateur HD avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation",true)}
 };
 const STATUS={recue:'Reçue',clarif:'En clarification',estim:'En estimation',envoyee:'Soumission envoyée',annulee:'Annulée'};
 
@@ -2336,6 +2351,7 @@ function parseLocal(txt){
  const raw=String(txt||''),t=' '+nrm(raw)+' ',o={answers:{},opts:[],starters:[]},a=o.answers,has=rx=>rx.test(t);let m;
  const stMention=ST_RX.some(([,rx])=>rx.test(t));
  if(has(/condensateurs?|\bcfp\b|facteur de puissance|\bkvar\b/))o.product='cfp';
+ else if(has(/\bconsoles?\b|pupitre/))o.product='console';
  else if(has(/\bmcc\b|centre de (commande|controle) (de|des) moteurs?/))o.product='mcc';
  else if(has(/plc mixte|panneau mixte/))o.product='plcmix';
  else if(has(/\bplc\b|automate|controleur programmable/))o.product=stMention?'plcmix':'plc';
@@ -2365,8 +2381,7 @@ function parseLocal(txt){
  if(has(/(plc|automate|module|compactlogix|controllogix)[^.]{0,40}fourni(s)? par le client|client fournit (le|son|l')/))a.ctrl_by='Le client';
  const plcClause=(t.match(/[^.,]*\b(plc|automate|compactlogix|controllogix|module)\b[^.,]*/)||[''])[0];
  const pc=commOf(plcClause)||commOf(t);if(pc){a.ctrl_comm=pc;a.io_comm=pc;}
- if(m=t.match(/entrees?[^.,]{0,20}\b(24|120)\b/))a.di_v=m[1]==='24'?'24 VCC':'120 VCA';
- if(m=t.match(/sorties?[^.,]{0,20}\b(24|120)\b/))a.do_v=m[1]==='24'?'24 VCC':'120 VCA';
+ if(m=t.match(/(entrees?|sorties?)[^.,]{0,20}\b120\b/))a.io_volt='120 VCA';
  [[O_HMI,/\bhmi\b|ecran tactile|interface operateur|panelview/],[O_REMOTE,/acces a distance|ewon|modem|\bvpn\b|tele-?acces/],[O_VIND,/indicateur de (voltage|tension)|voltmetre/],[O_INTR,/intrinseque|zener/],[O_SENS,/capteurs?|sondes?/],[O_SENSB,/supports? (de |pour les )?capteurs/],[O_BTN,/boutonnerie|boutons? (en|sur la|dans la) (facade|porte)/],[O_SECT,/sectionnel/],[O_BP,/(bouton|bp) (de )?(faute|reset|rearmement)|rearmement en facade/],[O_IOLIST,/liste (d'|des )?(i\/?o|entrees)/],[O_PLUG,/prise (de service|120|rj ?45)/],[O_RELAY,/relais d'interface/],[O_TVSS,/tvss|parafoudre|surtension/]]
   .forEach(([n,rx])=>{if(rx.test(t)&&!o.opts.includes(n))o.opts.push(n);});
  if(/(bouton|arret) d.?urgence|\be-?stop\b|coup de poing/.test(t)){if(!o.opts.includes(O_BTN))o.opts.push(O_BTN);a.btn_estop='Oui';}
@@ -2436,7 +2451,7 @@ Règles :
 - Un document en anglais se lit pareil : « 480V 3PH » donne "480 V", « stainless » donne l'inox, etc. Écris les textes libres (needs, tag) en français.
 
 Réponds uniquement avec un objet JSON de cette forme :
-{"product":"mcc|plcmix|plc|cfp","client":"","contact_name":"","contact_email":"","quote_no":"","date_req":"AAAA-MM-JJ","date_liv":"AAAA-MM-JJ","competition":"Oui|Non|Inconnue","competitors":"","needs":"autres besoins ou remarques dits, en une ou deux phrases","answers":{"<id>":"<valeur>"},"opts":["<option>"],"starters":[{"type":"Variateur|Démarreur magnétique|Démarreur progressif","qty":1,"hp":"","tag":"charge ou description","fields":{"<id>":"<valeur>"}}]}
+{"product":"mcc|plcmix|plc|console|cfp","client":"","contact_name":"","contact_email":"","quote_no":"","date_req":"AAAA-MM-JJ","date_liv":"AAAA-MM-JJ","competition":"Oui|Non|Inconnue","competitors":"","needs":"autres besoins ou remarques dits, en une ou deux phrases","answers":{"<id>":"<valeur>"},"opts":["<option>"],"starters":[{"type":"Variateur|Démarreur magnétique|Démarreur progressif","qty":1,"hp":"","tag":"charge ou description","fields":{"<id>":"<valeur>"}}]}
 
 Produits et champs techniques (dans "answers") :
 ${prodSpec}
