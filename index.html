@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.16.1', VDATE='2026-12-08';
+const VERSION='v0.16.2', VDATE='2026-12-09';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -1053,7 +1053,7 @@ const STEP_REQ={id:'req',title:'La demande',fields:[
   R('competition','Compétition',['Oui','Non','Inconnue'],{confirm:false}),
   T('competitors','Compétiteur(s)',{show:eq('competition','Oui')}),
   {id:'date_liv',type:'date',label:'Livraison envisagée',req:false,quick:[['1 mois',30],['2 mois',61],['3 mois',91]]},
-  CK('depts','Départements impliqués chez EBI',['Panneaux','Moteurs','Installations','Automatisme','Service'])
+  CK('depts','Départements impliqués chez EBI',['Panneaux','Moteurs','Installations','Automatisme','Service','Distribution'])
  ]}
 ]};
 const STEP_REVIEW={id:'review',title:'Envoi'};
