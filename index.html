@@ -578,7 +578,7 @@ table.t td:first-child{white-space:nowrap}
 <script>
 (function(){
 'use strict';
-const VERSION='v0.16.2', VDATE='2026-12-09';
+const VERSION='v0.16.3', VDATE='2026-12-11';
 const K_SUB='ebi_ds_demandes_v1', K_DRAFT='ebi_ds_brouillon_v2', K_PHX='ebi_ds_phoenix_v1', K_PHXDEMO='ebi_ds_phoenix_demo_v1', K_REP='ebi_ds_rep_v2', K_DEMO='ebi_ds_demo_v1', K_PHXD='ebi_ds_phx_demo_v2';
 
 /* Représentants (courriels à compléter par les T.I.) */
@@ -1071,7 +1071,7 @@ const STDS={
   starters:STD_ST('Variateurs HD sans oversize, Freinage 150% B.T / 20% D.C','hp pour hp sauf pour les scies 200hp et +, Mettre 2 contacteurs de puissance en amont',false)},
  comact:{label:'Comact',product:'mcc',
   a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 2',opts:STD_OPTS,vind_loc:'Entrée et sortie',io_by:'EBI',io_model:'Rockwell Point IO',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
-   needs:"VFD - S'il y a des sectionneurs locaux modifiés, inclure la carte de contrôle DI-101 sur le variateur.\nVFD - Interface à relais les cut-off des boitiers de résistances\nInclure MOV + protection fusible\nInclure détecteur pertes et inversion de phase\nInclure protection fusible pour l'alimentation dans le champs de ''standstill monitor'' dans le champs pour les grosse motorisations (scie etc)\nInclure normalement entre 3 et 5 démarreurs PTNI ''spare'' en fonction de la grosseur du MCP"},
+   needs:"VFD - S'il y a des sectionneurs locaux modifiés, inclure la carte de contrôle DI-101 sur le variateur.\nVFD - Interface à relais les cut-off des boitiers de résistances\nInclure MOV + protection fusible\nInclure détecteur pertes et inversion de phase\nInclure protection fusible pour l'alimentation dans le champs de ''standstill monitor'' dans le champs pour les grosse motorisations (scie etc)\nInclure normalement entre 3 et 5 démarreurs PTNI ''spare'' en fonction de la grosseur du MCP\nProtections fusibles Type J pour tout type de démarreur"},
   starters:STD_ST('Variateur HP avec oversize (1 step dans 80% du temps)',"HD avec oversize + 1 contacteur d'isolation",true)},
  irving:{label:'Comact · Irving',product:'mcc',
   a:{volt:'600 V',borniers:'En bas',nema:'NEMA 12',main_sw:'Fusible',safety:'Cat. 2',opts:STD_OPTS,vind_loc:'Entrée et sortie',io_by:'EBI',io_model:'Rockwell Point IO',io_comm:'Ethernet',ctrl_pwr:'Transfo dans le panneau',
